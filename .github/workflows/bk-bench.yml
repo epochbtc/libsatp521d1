@@ -7,6 +7,10 @@ name: bk bench
 on:
   workflow_dispatch:
 
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
 permissions:
   contents: read
 
@@ -69,20 +73,25 @@ jobs:
           make B=build-sp BK_MODULES="-DENABLE_MODULE_EXTRAKEYS -DENABLE_MODULE_SILENTPAYMENTS" CFLAGS="-O2" check build-sp/bk383.o build-sp/bk511.o
           make B=build-pre CFLAGS="-O2" precompute-ecmult precompute-ecmult-gen
           python3 tools/gen_curve.py
+          python3 tools/gen_exhaustive_groups.py
           python3 tools/gen_testdata.py
           python3 tools/gen_sigdata.py
+          python3 tools/gen_moduledata.py
           python3 tools/check_headers.py
-          git diff --exit-code src/curves/ src/testdata/bk383.h src/testdata/bk511.h src/testdata/secp256k1.h src/testdata/bk383_sigs.h src/testdata/bk511_sigs.h src/precomputed_ecmult_bk383.c src/precomputed_ecmult_bk511.c src/precomputed_ecmult_gen_bk383.c src/precomputed_ecmult_gen_bk511.c
+          git diff --exit-code src/curves/ src/testdata/bk383.h src/testdata/bk511.h src/testdata/secp256k1.h src/testdata/bk383_sigs.h src/testdata/bk511_sigs.h src/testdata/bk383_modules.h src/testdata/bk511_modules.h src/precomputed_ecmult_bk383.c src/precomputed_ecmult_bk511.c src/precomputed_ecmult_gen_bk383.c src/precomputed_ecmult_gen_bk511.c
           dirty=$(git status --porcelain src/)
           test -z "$dirty" || { printf 'Unexpected dirty/untracked files under bk/src/:\n%s\n' "$dirty"; exit 1; }
       - name: Check header co-inclusion (C89 & C++), archives, and symbol hygiene
         working-directory: bk
         run: |
           make B=build-hdr CFLAGS="-O2" build-hdr/libbk383.a build-hdr/libbk511.a build-hdr/secp256k1.o build-hdr/precomputed_ecmult.o build-hdr/precomputed_ecmult_gen.o
-          BAD383=$(nm -g --defined-only build-hdr/libbk383.a | awk '$2 ~ /^[A-Z]$/ { print $3 }' | grep -v '^bk383_' || true)
-          BAD511=$(nm -g --defined-only build-hdr/libbk511.a | awk '$2 ~ /^[A-Z]$/ { print $3 }' | grep -v '^bk511_' || true)
+          NM383=$(nm -g --defined-only build-hdr/libbk383.a)
+          NM511=$(nm -g --defined-only build-hdr/libbk511.a)
+          BAD383=$(printf '%s\n' "$NM383" | awk '$2 ~ /^[A-Z]$/ { print $3 }' | grep -v '^bk383_' || true)
+          BAD511=$(printf '%s\n' "$NM511" | awk '$2 ~ /^[A-Z]$/ { print $3 }' | grep -v '^bk511_' || true)
           test -z "$BAD383" || { echo "Unexpected libbk383.a symbols: $BAD383"; exit 1; }
           test -z "$BAD511" || { echo "Unexpected libbk511.a symbols: $BAD511"; exit 1; }
+          python3 tools/check_headers.py --check-exports nm build-hdr/libbk383.a build-hdr/libbk511.a
           cat > build-hdr/coinclusion.c << 'EOF'
           #include "secp256k1.h"
           #include "secp256k1_preallocated.h"
@@ -255,3 +264,25 @@ jobs:
           name: bench-windows-msvc
           path: bk/bench-windows-msvc.txt
           if-no-files-found: warn
+
+  fuzz-and-exhaustive:
+    name: ubuntu-24.04 EXHAUSTIVE_TEST_ORDER + libFuzzer smoke
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - name: Check all EXHAUSTIVE_TEST_ORDER configs (-DVERIFY)
+        working-directory: bk
+        run: make B=build-ex-orders CFLAGS="-O2 -DVERIFY -Werror" check-exhaustive-orders
+      - name: Standalone ASan/UBSan smoke-fuzz (14 targets)
+        working-directory: bk
+        run: make B=build-fuzz-smoke CFLAGS="-O2 -fsanitize=address,undefined -Werror" check-fuzz
+      - name: Clang libFuzzer + ASan/UBSan smoke-fuzz (14 targets)
+        working-directory: bk
+        run: |
+          make B=build-fuzz-lf CC=clang fuzz-libfuzzer
+          for f in build-fuzz-lf/fuzz-lf/fuzz_*; do
+            case "$f" in *.o) continue ;; esac
+            echo "=== libFuzzer smoke: $f ==="
+            "./$f" -runs=1500 -max_total_time=5
+          done
