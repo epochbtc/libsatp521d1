@@ -106,16 +106,16 @@ Test vectors are in `vectors/satp521d1-schnorr.csv` and
 ## Performance
 
 `make bench` prints these. One run on an x86-64 machine, gcc -O2,
-microseconds per operation from `ops_bench`, the best of 7 rounds:
+microseconds per operation from `ops_bench`, the best of 5 rounds:
 
 | | secp256k1 | satp521d1 | satp521d1 / secp256k1 |
 |---|---:|---:|---:|
-| key generation | 17.5 | 90.1 | 5.2 |
-| ECDSA sign | 24.5 | 112.6 | 4.6 |
-| ECDSA verify | 31.8 | 296.7 | 9.3 |
-| Schnorr sign | 18.8 | 113.6 | 6.1 |
-| Schnorr verify | 31.8 | 284.4 | 8.9 |
-| ECDH | 36.6 | 294.4 | 8.0 |
+| key generation | 17.8 | 73.7 | 4.1 |
+| ECDSA sign | 24.9 | 88.9 | 3.6 |
+| ECDSA verify | 32.3 | 226.5 | 7.0 |
+| Schnorr sign | 18.9 | 77.8 | 4.1 |
+| Schnorr verify | 32.2 | 221.9 | 6.9 |
+| ECDH | 36.8 | 239.3 | 6.5 |
 
 The machine was shared and busy, and repeated runs moved individual numbers
 by up to a third, so read the ratios, not the times.
