@@ -159,8 +159,8 @@ static int secp256k1_ecdsa_sig_serialize(unsigned char *sig, size_t *size, const
     size_t seqlen, hdrlen, total;
 
     /* Each integer length fits in a single DER short-form byte (<= 64 < 128).
-     * For bk511, the sequence payload can reach 132 >= 128 bytes, which requires
-     * ASN.1 DER long-form length encoding (0x81 <len>). */
+     * The sequence payload can reach 136 >= 128 bytes, which requires ASN.1
+     * DER long-form length encoding (0x81 <len>). */
     STATIC_ASSERT(BK_FE_BYTES < 128);
     STATIC_ASSERT(4 + 2 * BK_FE_BYTES <= 255);
 
@@ -176,7 +176,7 @@ static int secp256k1_ecdsa_sig_serialize(unsigned char *sig, size_t *size, const
     }
     /* Reduced scalars have bit 8*BK_FE_BYTES - 1 == 0, so at least one leading
      * zero byte is stripped and lenR, lenS <= BK_FE_BYTES (max DER size is
-     * 102 bytes for bk383 and 135 bytes for bk511). */
+     * 139 bytes). */
     VERIFY_CHECK(lenR <= BK_FE_BYTES && lenS <= BK_FE_BYTES);
     seqlen = 4 + lenR + lenS;
     hdrlen = (seqlen >= 128) ? 3 : 2;

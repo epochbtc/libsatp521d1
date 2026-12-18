@@ -4,8 +4,7 @@
 
 #if BK_CURVE == 521
 /* satp521d1: points of exactly the given prime order on y^2 = x^3 - 3x + B
- * over 2^521 - 1 (B = 5, 1, 168; see doc/satp521d1.md). There is no
- * endomorphism, so no EXHAUSTIVE_TEST_LAMBDA. */
+ * over 2^521 - 1 (B = 5, 1, 168; see doc/satp521d1.md). */
 #  if EXHAUSTIVE_TEST_ORDER == 7
 #    define EXHAUSTIVE_B 5
 #    if defined(SECP256K1_WIDEMUL_INT64)

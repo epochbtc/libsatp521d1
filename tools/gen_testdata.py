@@ -98,14 +98,11 @@ def field_section(o, name, p, size, lay, lay32):
     o.append("#define TD_FE_REJECT_COUNT %d" % len(bad))
 
 
-def scalar_section(o, C, glv):
+def scalar_section(o, C):
     n, size = C.n, C.size
     rng = random.Random(0x5C + C.bits)
-    if glv is not None:
-        edge = [0, 1, 2, n - 1, n - 2, (n - 1) // 2, (n + 1) // 2, 2**192, 2**256 - 1, C.lam]
-    else:
-        edge = [0, 1, 2, n - 1, n - 2, (n - 1) // 2, (n + 1) // 2, 2**192, 2**256 - 1,
-                2**260, 2**261, 2 ** (C.bits - 1), 2 ** (C.bits - 1) - 1, 2**C.bits - n]
+    edge = [0, 1, 2, n - 1, n - 2, (n - 1) // 2, (n + 1) // 2, 2**192, 2**256 - 1,
+            2**260, 2**261, 2 ** (C.bits - 1), 2 ** (C.bits - 1) - 1, 2**C.bits - n]
     vals = edge + [rng.randrange(n) for _ in range(40)]
     others = [rng.randrange(n) for _ in vals]
     others[3] = n - 1
@@ -117,22 +114,6 @@ def scalar_section(o, C, glv):
     emit_array(o, "td_sc_neg", [(-a) % n for a in vals], size)
     o.append("static const int td_sc_add_over[%d] = {%s};" % (len(vals), ",".join(str(int(a + b >= n)) for a, b in zip(vals, others))))
     o.append("static const int td_sc_is_high[%d] = {%s};" % (len(vals), ",".join(str(int(a > n // 2)) for a in vals)))
-    if glv is None:
-        o.append("#define TD_SC_NO_SPLIT 1")
-    r1s, r2s = [], []
-    shift = glv["shift"] if glv is not None else 0
-    if glv is not None:
-        minus_b1, minus_b2, minus_lam = -glv["b1"] % n, -glv["b2"] % n, -C.lam % n
-    for k in (vals if glv is not None else []):
-        c1 = (k * glv["g1"] + (1 << (shift - 1))) >> shift
-        c2 = (k * glv["g2"] + (1 << (shift - 1))) >> shift
-        r2 = (c1 * minus_b1 + c2 * minus_b2) % n
-        r1 = (k + r2 * minus_lam) % n
-        r1s.append(r1)
-        r2s.append(r2)
-    if glv is not None:
-        emit_array(o, "td_sc_split1", r1s, size)
-        emit_array(o, "td_sc_split2", r2s, size)
     half = (C.bits + 1) // 2
     emit_array(o, "td_sc_half_lo", [k & ((1 << half) - 1) for k in vals], size)
     emit_array(o, "td_sc_half_hi", [k >> half for k in vals], size)
@@ -157,7 +138,7 @@ def main():
         field_section(o, name, p, size, lay, lay32)
         if name != "secp256k1":
             C = {"satp521d1": ref.SATP521D1}[name]
-            scalar_section(o, C, gen_curve.GLV.get(name))
+            scalar_section(o, C)
         path = os.path.join(OUT, name + ".h")
         with open(path, "w") as f:
             f.write("\n".join(o) + "\n")

@@ -19,8 +19,6 @@
  * public module over a 17-element algebraic boundary scalar basis
  * (0, +-1..+-5, +-2^261, +-2^520, (n-1)/2, (n+1)/2), plus bit-boundary
  * scalars 2^b and 2^b - 1 (b = 0..BK_SC_BITS) on the real curve.
- * (libbkcurves' version, for its a = 0 curves bk383 and bk511, used sextic
- * twists and the endomorphism instead; that code remains under BK_HAS_GLV.)
  */
 
 #ifdef EXHAUSTIVE_TEST_ORDER
@@ -108,14 +106,12 @@ static void test_exhaustive_subgroup(int rescale_z) {
     secp256k1_fe_sqr(&lhs, &gy);
     secp256k1_fe_sqr(&rhs, &gx);
     secp256k1_fe_mul(&rhs, &rhs, &gx);
-#if defined(BK_A_IS_MINUS_3)
     {
         secp256k1_fe t = gx;
         secp256k1_fe_mul_int(&t, 3);
         secp256k1_fe_negate(&t, &t, 3);
         secp256k1_fe_add(&rhs, &t);
     }
-#endif
     secp256k1_fe_add_int(&rhs, EXHAUSTIVE_TWIST_B);
     CHECK_EX(secp256k1_fe_equal(&lhs, &rhs) == 1, "ex G_19 on twist curve", 0);
     secp256k1_ge_set_xy(&g_ex, &gx, &gy);
@@ -140,15 +136,6 @@ static void test_exhaustive_subgroup(int rescale_z) {
         CHECK_EX(secp256k1_gej_is_infinity(&wrap), "ex 19*G == O", 0);
     }
 
-#if defined(BK_HAS_GLV)
-    /* Exhaustive endomorphism check: ge_mul_lambda(group[i]) == group[i*lambda mod 19]. */
-    for (i = 0; i < EXHAUSTIVE_SUBGROUP_ORDER; i++) {
-        secp256k1_ge res;
-        secp256k1_ge_mul_lambda(&res, &group[i]);
-        CHECK_EX(secp256k1_ge_eq_var(&res, &group[(i * EXHAUSTIVE_LAMBDA_Q) % EXHAUSTIVE_SUBGROUP_ORDER]),
-                 "ex endomorphism", i);
-    }
-#else
     /* Doubling chain: 2^k * G_q by gej_double matches group[2^k mod q]. */
     {
         secp256k1_gej d;
@@ -160,7 +147,6 @@ static void test_exhaustive_subgroup(int rescale_z) {
             CHECK_EX(secp256k1_gej_eq_ge_var(&d, &group[e]), "ex doubling chain", i);
         }
     }
-#endif
 
     /* Exhaustive addition across all 19 x 19 pairs. */
     for (j = 0; j < EXHAUSTIVE_SUBGROUP_ORDER; j++) {
@@ -324,7 +310,7 @@ static void test_exhaustive_subgroup(int rescale_z) {
     }
 }
 
-/* Part 2: Exhaustive algebraic boundary checks on the real bk383/bk511 curve. */
+/* Part 2: Exhaustive algebraic boundary checks on the real curve. */
 enum { EX_BASIS_N = 17 };
 
 typedef struct {
@@ -340,23 +326,15 @@ static int ex_multi_cb(secp256k1_scalar *sc, secp256k1_ge *pt, size_t idx, void 
 }
 
 static void build_basis(const BK_CONTEXT *ctx, secp256k1_scalar *basis_s, secp256k1_ge *basis_p, secp256k1_gej *basis_pj) {
-#if defined(BK_HAS_GLV)
-    static const uint64_t lam_w[BK_SC_WORDS] = BK_SC_LAMBDA;
-#endif
-    secp256k1_scalar lam, two_lam, one, half;
+    secp256k1_scalar s_split, s_top, one, half;
     int i;
 
-#if defined(BK_HAS_GLV)
-    for (i = 0; i < BK_SC_WORDS; i++) lam.d[i] = lam_w[i];
-    secp256k1_scalar_add(&two_lam, &lam, &lam);
-#else
-    /* No endomorphism: slots 11..14 hold 2^261, -2^261 (the generator table
-     * split), 2^520 and -2^520 instead of +-lambda, +-2*lambda. */
-    secp256k1_scalar_set_int(&lam, 0);
-    secp256k1_scalar_cadd_bit(&lam, BK_SC_SPLIT_G, 1);
-    secp256k1_scalar_set_int(&two_lam, 0);
-    secp256k1_scalar_cadd_bit(&two_lam, BK_SC_BITS - 1, 1);
-#endif
+    /* Slots 11..14 hold 2^261, -2^261 (the generator table split), 2^520 and
+     * -2^520. */
+    secp256k1_scalar_set_int(&s_split, 0);
+    secp256k1_scalar_cadd_bit(&s_split, BK_SC_SPLIT_G, 1);
+    secp256k1_scalar_set_int(&s_top, 0);
+    secp256k1_scalar_cadd_bit(&s_top, BK_SC_BITS - 1, 1);
     secp256k1_scalar_set_int(&one, 1);
     /* (n - 1) / 2 = -1/2 mod n; compute by halving -1 = n - 1. */
     secp256k1_scalar_negate(&half, &one);
@@ -373,16 +351,16 @@ static void build_basis(const BK_CONTEXT *ctx, secp256k1_scalar *basis_s, secp25
         secp256k1_scalar_set_bytes(&half, hb, NULL);
     }
 
-    /* 0, 1..5, -1..-5, lambda, -lambda, 2*lambda, -2*lambda, (n-1)/2, (n+1)/2 */
+    /* 0, 1..5, -1..-5, 2^261, -2^261, 2^520, -2^520, (n-1)/2, (n+1)/2 */
     secp256k1_scalar_set_int(&basis_s[0], 0);
     for (i = 1; i <= 5; i++) {
         secp256k1_scalar_set_int(&basis_s[i], (unsigned int)i);
         secp256k1_scalar_negate(&basis_s[5 + i], &basis_s[i]);
     }
-    basis_s[11] = lam;
-    secp256k1_scalar_negate(&basis_s[12], &lam);
-    basis_s[13] = two_lam;
-    secp256k1_scalar_negate(&basis_s[14], &two_lam);
+    basis_s[11] = s_split;
+    secp256k1_scalar_negate(&basis_s[12], &s_split);
+    basis_s[13] = s_top;
+    secp256k1_scalar_negate(&basis_s[14], &s_top);
     basis_s[15] = half;
     secp256k1_scalar_add(&basis_s[16], &half, &one);
 
@@ -396,20 +374,12 @@ static void build_basis(const BK_CONTEXT *ctx, secp256k1_scalar *basis_s, secp25
         }
     }
     CHECK_EX(secp256k1_ge_is_infinity(&basis_p[0]), "basis[0] == O", 0);
-#if defined(BK_HAS_GLV)
-    {
-        secp256k1_ge lg;
-        secp256k1_ge_mul_lambda(&lg, &secp256k1_ge_const_g);
-        CHECK_EX(secp256k1_ge_eq_var(&basis_p[11], &lg), "basis[11] == lambda*G", 0);
-    }
-#else
     {
         secp256k1_gej d;
         secp256k1_gej_set_ge(&d, &secp256k1_ge_const_g);
         for (i = 0; i < BK_SC_SPLIT_G; i++) secp256k1_gej_double_var(&d, &d, NULL);
         CHECK_EX(secp256k1_gej_eq_ge_var(&d, &basis_p[11]), "basis[11] == 2^261*G", 0);
     }
-#endif
 }
 
 static void test_exhaustive_real_ecmult(const BK_CONTEXT *ctx, const secp256k1_scalar *basis_s, const secp256k1_ge *basis_p, const secp256k1_gej *basis_pj) {
@@ -429,24 +399,12 @@ static void test_exhaustive_real_ecmult(const BK_CONTEXT *ctx, const secp256k1_s
             secp256k1_ecmult_const(&resj, &basis_p[i], &basis_s[j]);
             CHECK_EX(secp256k1_gej_eq_ge_var(&resj, &expected), "ex ecmult_const", i * 100 + j);
 
-#if defined(BK_HAS_GLV)
-            if (i > 0 && j > 0) {
-                secp256k1_fe x_out, xd, xn;
-                CHECK_EX(secp256k1_ecmult_const_xonly(&x_out, &basis_p[i].x, NULL, &basis_s[j], 1) == 1, "ex xonly null d", i * 100 + j);
-                CHECK_EX(secp256k1_fe_equal(&x_out, &expected.x) == 1, "ex xonly null d eq", i * 100 + j);
-
-                make_deterministic_fe(&xd, (unsigned int)(i * 19 + j + 1));
-                secp256k1_fe_mul(&xn, &xd, &basis_p[i].x);
-                CHECK_EX(secp256k1_ecmult_const_xonly(&x_out, &xn, &xd, &basis_s[j], 0) == 1, "ex xonly frac d", i * 100 + j);
-                CHECK_EX(secp256k1_fe_equal(&x_out, &expected.x) == 1, "ex xonly frac d eq", i * 100 + j);
-            }
-#endif
         }
     }
 
     /* 2. Exhaustive ecmult(a*P + b*G) over 7 core boundary scalars x 7 x 7 = 343 triples. */
     {
-        static const int idx7[7] = { 0, 1, 2, 6, 7, 11, 12 }; /* 0, 1, 2, -1, -2, lam, -lam */
+        static const int idx7[7] = { 0, 1, 2, 6, 7, 11, 12 }; /* 0, 1, 2, -1, -2, s_split, -s_split */
         for (i = 0; i < 7; i++) {
             for (j = 0; j < 7; j++) {
                 for (k = 0; k < 7; k++) {
@@ -469,7 +427,7 @@ static void test_exhaustive_real_ecmult(const BK_CONTEXT *ctx, const secp256k1_s
          *    - equal-points cases (pt[1] == pt[0])
          *    - scratch == NULL fallback (ecmult_multi_simple_var)
          *    - Pippenger batch (n = 96 >= ECMULT_PIPPENGER_THRESHOLD = 88).
-         *    256 KiB scratch covers both Strauss and 96-point Pippenger on bk511. */
+         *    256 KiB scratch covers both Strauss and 96-point Pippenger. */
         scratch = secp256k1_scratch_create(&ctx->error_callback, 262144);
         CHECK_EX(scratch != NULL, "ex scratch", 0);
         for (i = 0; i < 7; i++) {
@@ -599,19 +557,7 @@ static void test_exhaustive_real_ecmult(const BK_CONTEXT *ctx, const secp256k1_s
             secp256k1_ecmult_const(&resj, &secp256k1_ge_const_g, &sc_pm1);
             CHECK_EX(secp256k1_gej_eq_ge_var(&resj, &gen_pm1), "ex const 2^b-1", b);
 
-#if defined(BK_HAS_GLV)
-            /* ecmult_const_xonly(G.x, 2^b) and (when nonzero) (G.x, 2^b - 1) */
-            if (!secp256k1_scalar_is_zero(&sc_pow)) {
-                CHECK_EX(secp256k1_ecmult_const_xonly(&x_out, &secp256k1_ge_const_g.x, NULL, &sc_pow, 1) == 1, "ex xonly 2^b", b);
-                CHECK_EX(secp256k1_fe_equal(&x_out, &gen_pow.x) == 1, "ex xonly 2^b eq", b);
-            }
-            if (!secp256k1_scalar_is_zero(&sc_pm1)) {
-                CHECK_EX(secp256k1_ecmult_const_xonly(&x_out, &secp256k1_ge_const_g.x, NULL, &sc_pm1, 1) == 1, "ex xonly 2^b-1", b);
-                CHECK_EX(secp256k1_fe_equal(&x_out, &gen_pm1.x) == 1, "ex xonly 2^b-1 eq", b);
-            }
-#else
             (void)x_out;
-#endif
 
             /* ecmult((2^b - 1)*G + 2^b*G) == (2^(b+1) - 1)*G */
             secp256k1_gej_add_var(&exp_sum, &exp_pm1, &acc_pow, NULL);
@@ -716,9 +662,9 @@ static void test_exhaustive_modules(const BK_CONTEXT *ctx, const secp256k1_scala
 
     }
 
-    /* Pairwise ECDH + ElligatorSwift XDH + MuSig2 + Silent Payments across boundary keys. */
+    /* Pairwise ECDH + MuSig2 + Silent Payments across boundary keys. */
     {
-        static const int pair_idx[4] = { 1, 6, 11, 15 }; /* 1, -1, lambda, (n-1)/2 */
+        static const int pair_idx[4] = { 1, 6, 11, 15 }; /* 1, -1, 2^261, (n-1)/2 */
         for (i = 0; i < 4; i++) {
             for (j = i + 1; j < 4; j++) {
                 unsigned char ski[BK_L], skj[BK_L];
@@ -806,9 +752,9 @@ static void test_exhaustive_modules(const BK_CONTEXT *ctx, const secp256k1_scala
     }
 
     /* Pairwise (d, k) boundary sweep for ECDSA, Recovery, Extrakeys tweak cancellation,
-     * Schnorr custom full-width nonces, and ElligatorSwift u = {0, 1, p-1} edge cases. */
+     * and Schnorr custom full-width nonces. */
     {
-        /* 8 boundary scalars: 1, 2, -1, -2, lambda, -lambda, (n-1)/2, (n+1)/2 */
+        /* 8 boundary scalars: 1, 2, -1, -2, 2^261, -2^261, (n-1)/2, (n+1)/2 */
         static const int dk_idx[8] = { 1, 2, 6, 7, 11, 12, 15, 16 };
         unsigned char m_buf[BK_L];
         for (i = 0; i < BK_L; i++) {

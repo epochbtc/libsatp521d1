@@ -46,10 +46,8 @@
 #define BK_FE_POW_LEGENDRE_LOW 0x0ULL
 
 #define BK_B 167884
-/* y^2 = x^3 - 3x + b; no efficient endomorphism. */
-#define BK_A_IS_MINUS_3 1
-/* Tagged hashes, hash_wide, RFC 6979 and ECDH use SHA-512. */
-#define BK_HASH_SHA512 1
+/* y^2 = x^3 - 3x + b; no efficient endomorphism. Tagged hashes, hash_wide,
+ * RFC 6979 and ECDH use SHA-512. */
 /* ECDSA message (digest) length in bytes. */
 #define BK_ECDSA_MSG_BYTES 64
 /* Spare top bits in a 66-byte encoding of a 521-bit value. */

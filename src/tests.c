@@ -920,11 +920,6 @@ static void test_scalar(void) {
         r = a;
         secp256k1_scalar_cond_negate(&r, 1);
         CHECK_T(sc_is(&r, td_sc_neg[i]), "scalar cond_negate", i);
-#if defined(BK_HAS_GLV)
-        secp256k1_scalar_split_lambda(&r, &r2, &a);
-        CHECK_T(sc_is(&r, td_sc_split1[i]), "split_lambda r1", i);
-        CHECK_T(sc_is(&r2, td_sc_split2[i]), "split_lambda r2", i);
-#endif
         secp256k1_scalar_split_half(&r, &r2, &a);
         CHECK_T(sc_is(&r, td_sc_half_lo[i]), "split_half lo", i);
         CHECK_T(sc_is(&r2, td_sc_half_hi[i]), "split_half hi", i);
@@ -1332,22 +1327,10 @@ static void random_scalar_nonzero(secp256k1_scalar *r) {
 }
 
 static void test_scalar_random(int count) {
-#if defined(BK_HAS_GLV)
-    static const uint64_t lam_w[BK_SC_WORDS] = BK_SC_LAMBDA;
-    secp256k1_scalar lam;
-    int w;
-#endif
     secp256k1_scalar one;
     int i;
-#if !defined(BK_HAS_GLV)
     int w;
-#endif
 
-#if defined(BK_HAS_GLV)
-    for (w = 0; w < BK_SC_WORDS; w++) {
-        lam.d[w] = lam_w[w];
-    }
-#endif
     secp256k1_scalar_set_int(&one, 1);
 
     for (i = 0; i < count; i++) {
@@ -1394,20 +1377,12 @@ static void test_scalar_random(int count) {
         secp256k1_scalar_mul(&t1, &a, &inv1);
         CHECK_T(secp256k1_scalar_eq(&t1, &one), "rand sc a*inv==1", i);
 
-#if defined(BK_HAS_GLV)
-        /* 2D GLV split: r1 + r2*lambda == a (mod n). */
-        secp256k1_scalar_split_lambda(&r1, &r2, &a);
-        secp256k1_scalar_mul(&t1, &r2, &lam);
-        secp256k1_scalar_add(&t1, &t1, &r1);
-        CHECK_T(secp256k1_scalar_eq(&t1, &a), "rand sc split_lambda", i);
-#else
         /* split_half: lo + hi * 2^SPLIT_G == a. */
         secp256k1_scalar_split_half(&r1, &r2, &a);
         t1 = r2;
         for (w = 0; w < BK_SC_SPLIT_G; w++) secp256k1_scalar_add(&t1, &t1, &t1);
         secp256k1_scalar_add(&t1, &t1, &r1);
         CHECK_T(secp256k1_scalar_eq(&t1, &a), "rand sc split_half", i);
-#endif
 
         /* Bit extraction consistency: get_bits_limb32 (within one 32-bit limb) vs get_bits_var. */
         {

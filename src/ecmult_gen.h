@@ -68,11 +68,9 @@
 #  endif
 #else
 #  define COMB_RANGE BK_SC_BITS
-/* Defaults give COMB_SPACING = 4 (3 doublings):
- * - bk383: (16, 6) -> 512 points (~48 KiB table)
- * - bk511: (22, 6) -> 704 points (~88 KiB table)
- * - satp521d1: (22, 6) -> 704 points (~99 KiB table; 22 * 6 * 4 = 528 >= 521)
- * Only these default configs are committed in src/precomputed_ecmult_gen_bk*.c;
+/* The default gives COMB_SPACING = 4 (3 doublings): (22, 6) -> 704 points
+ * (~99 KiB table; 22 * 6 * 4 = 528 >= 521).
+ * Only the default config is committed in src/precomputed_ecmult_gen_satp521d1.c;
  * overriding COMB_BLOCKS/COMB_TEETH requires running `make precompute-ecmult-gen`
  * with matching CFLAGS. */
 #  ifndef COMB_BLOCKS

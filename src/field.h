@@ -49,7 +49,6 @@
 /* Constants as radix-2^R limbs. */
 #define BK_FE_GX_INIT BK_GX_LIMBS
 #define BK_FE_GY_INIT BK_GY_LIMBS
-#define BK_FE_BETA_INIT BK_BETA_LIMBS
 
 #ifdef VERIFY
 /* Constants are given normalized, with magnitude 1 (or 0 for zero). */
@@ -65,9 +64,6 @@
 #define BK_FE_CONST_ZERO {{0} BK_FE_VERIFY_CONST_ZERO}
 
 static const secp256k1_fe secp256k1_fe_one = BK_FE_CONST({1});
-#ifdef BK_BETA_LIMBS
-static const secp256k1_fe secp256k1_const_beta = BK_FE_CONST(BK_FE_BETA_INIT);
-#endif
 
 #ifndef VERIFY
 /* In non-VERIFY mode, we #define the fe operations to be identical to their
@@ -308,8 +304,8 @@ static void secp256k1_fe_sqr(secp256k1_fe *r, const secp256k1_fe *a);
  * On input, a must be a valid field element with magnitude<=8; r need not be initialized.
  * If sqrt(a) exists, performs {r = sqrt(a)} and returns 1.
  * Otherwise, sqrt(-a) exists. The function performs {r = sqrt(-a)} and returns 0.
- * Note: for bk383 and bk511 (p = 3 mod 8), (p+1)/4 is odd, so on return 0 the
- * resulting value r need not itself be a square (unlike secp256k1).
+ * Note: for p = 2^521 - 1 (p = 7 mod 8), (p+1)/4 = 2^519 is even, so on
+ * return 0 the resulting value r is itself a square, as for secp256k1.
  * Variables r and a must not point to the same object.
  * On output, r will have magnitude 1 but will not be normalized.
  */

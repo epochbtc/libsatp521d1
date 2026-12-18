@@ -118,20 +118,19 @@ def main():
         if C.hash == "sha512":
             o.append("static const unsigned char td_tagged_sha512_tag_msg[64] = %s;"
                      % carr(ref.tagged_hash("tag", b"msg", "sha512")))
-        if C.a != 0:
-            # Known multiples k*G (doc/satp521d1.md); the curve has no
-            # endomorphism to cross-check the tables with, so these do.
-            n = C.n
-            ks = [1, 2, 3, 4, 2**256, 2**257, 2**512, n - 1, n - 2, (n - 1) // 2,
-                  0x123456789ABCDEF0FEDCBA987654321000000000000000000000000000000000000000000000000000000000000DEADBEEFCAFEBABE,
-                  2**260, 2**261, 2**520, n - 2**261]
-            o.append("#define TD_MULT_G_COUNT %d" % len(ks))
-            o.append("static const struct { unsigned char k[%d]; unsigned char x[%d]; unsigned char y[%d]; } td_mult_g[%d] = {"
-                     % (L, L, L, len(ks)))
-            for k in ks:
-                x, y = ref.point_mul(C, ref.G(C), k)
-                o.append("    {%s, %s, %s}," % (carr(k.to_bytes(L, "big")), carr(x.to_bytes(L, "big")), carr(y.to_bytes(L, "big"))))
-            o.append("};")
+        # Known multiples k*G (doc/satp521d1.md), to cross-check the
+        # generator tables.
+        n = C.n
+        ks = [1, 2, 3, 4, 2**256, 2**257, 2**512, n - 1, n - 2, (n - 1) // 2,
+              0x123456789ABCDEF0FEDCBA987654321000000000000000000000000000000000000000000000000000000000000DEADBEEFCAFEBABE,
+              2**260, 2**261, 2**520, n - 2**261]
+        o.append("#define TD_MULT_G_COUNT %d" % len(ks))
+        o.append("static const struct { unsigned char k[%d]; unsigned char x[%d]; unsigned char y[%d]; } td_mult_g[%d] = {"
+                 % (L, L, L, len(ks)))
+        for k in ks:
+            x, y = ref.point_mul(C, ref.G(C), k)
+            o.append("    {%s, %s, %s}," % (carr(k.to_bytes(L, "big")), carr(x.to_bytes(L, "big")), carr(y.to_bytes(L, "big"))))
+        o.append("};")
         path = os.path.join(OUT, C.name.lower() + "_sigs.h")
         with open(path, "w") as f:
             f.write("\n".join(o) + "\n")

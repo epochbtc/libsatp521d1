@@ -220,25 +220,6 @@ static int secp256k1_fe_impl_cmp_var(const secp256k1_fe *a, const secp256k1_fe *
 
 /* Saturated words <-> radix limbs (explicitly unrolled for 9x57 and 7x55). */
 SECP256K1_INLINE static void bk_fe_limbs_from_words(uint64_t *l, const uint64_t *w) {
-#if BK_FE_N == 9 && BK_FE_R == 57
-    l[0] =  w[0] & BK_FE_M;
-    l[1] = ((w[0] >> 57) | (w[1] <<  7)) & BK_FE_M;
-    l[2] = ((w[1] >> 50) | (w[2] << 14)) & BK_FE_M;
-    l[3] = ((w[2] >> 43) | (w[3] << 21)) & BK_FE_M;
-    l[4] = ((w[3] >> 36) | (w[4] << 28)) & BK_FE_M;
-    l[5] = ((w[4] >> 29) | (w[5] << 35)) & BK_FE_M;
-    l[6] = ((w[5] >> 22) | (w[6] << 42)) & BK_FE_M;
-    l[7] = ((w[6] >> 15) | (w[7] << 49)) & BK_FE_M;
-    l[8] =  w[7] >>  8;
-#elif BK_FE_N == 7 && BK_FE_R == 55
-    l[0] =  w[0] & BK_FE_M;
-    l[1] = ((w[0] >> 55) | (w[1] <<  9)) & BK_FE_M;
-    l[2] = ((w[1] >> 46) | (w[2] << 18)) & BK_FE_M;
-    l[3] = ((w[2] >> 37) | (w[3] << 27)) & BK_FE_M;
-    l[4] = ((w[3] >> 28) | (w[4] << 36)) & BK_FE_M;
-    l[5] = ((w[4] >> 19) | (w[5] << 45)) & BK_FE_M;
-    l[6] =  w[5] >> 10;
-#else
     int i;
     for (i = 0; i < BK_FE_N; i++) {
         int s = BK_FE_R * i, j = s >> 6, sh = s & 63;
@@ -247,7 +228,6 @@ SECP256K1_INLINE static void bk_fe_limbs_from_words(uint64_t *l, const uint64_t 
         if (sh != 0 && j + 1 < BK_FE_WORDS) v |= w[j + 1] << (64 - sh);
         l[i] = v & BK_FE_M;
     }
-#endif
 }
 
 SECP256K1_INLINE static void bk_fe_words_from_limbs(uint64_t *w, const uint64_t *l) {
@@ -334,7 +314,7 @@ static void secp256k1_fe_impl_get_bytes(unsigned char *r, const secp256k1_fe *a)
     }
 }
 
-/* Unroll helpers for 9-limb (bk511) and 7-limb (bk383) small field ops so GCC
+/* Unroll helpers for 9-limb (satp521d1) small field ops so GCC
  * at -O2 avoids loop branches on every add/sub/sub2/negate/half/mul_3_half. */
 #if BK_FE_N == 9
 #define BK_FE_MID(EXPR) do { \
@@ -345,16 +325,6 @@ static void secp256k1_fe_impl_get_bytes(unsigned char *r, const secp256k1_fe *a)
 } while (0)
 #define BK_FE_ALL(EXPR) do { \
     EXPR(0); EXPR(1); EXPR(2); EXPR(3); EXPR(4); EXPR(5); EXPR(6); EXPR(7); EXPR(8); \
-} while (0)
-#elif BK_FE_N == 7
-#define BK_FE_MID(EXPR) do { \
-    EXPR(1); EXPR(2); EXPR(3); EXPR(4); EXPR(5); \
-} while (0)
-#define BK_FE_MID2(EXPR) do { \
-    EXPR(2); EXPR(3); EXPR(4); EXPR(5); \
-} while (0)
-#define BK_FE_ALL(EXPR) do { \
-    EXPR(0); EXPR(1); EXPR(2); EXPR(3); EXPR(4); EXPR(5); EXPR(6); \
 } while (0)
 #else
 #define BK_FE_MID(EXPR) do { int _i; for (_i = 1; _i < BK_FE_N - 1; _i++) { EXPR(_i); } } while (0)

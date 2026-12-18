@@ -134,7 +134,7 @@ static void run_field_scalar_ctime_tests(void) {
         CHECK(secp256k1_ge_eq_var(&out, &secp256k1_ge_const_g));
     }
 
-    /* Constant-time scalar arithmetic, inversion, bit ops, and GLV split. */
+    /* Constant-time scalar arithmetic, inversion, bit ops, and the 2^SPLIT_G split. */
     SECP256K1_CHECKMEM_UNDEFINE(buf, sizeof(buf));
     SECP256K1_CHECKMEM_UNDEFINE(buf2, sizeof(buf2));
     secp256k1_scalar_set_bytes(&a, buf, &over);
@@ -153,11 +153,7 @@ static void run_field_scalar_ctime_tests(void) {
     low = secp256k1_scalar_shr_int(&r, 7);
     SECP256K1_CHECKMEM_DEFINE(&low, sizeof(low));
     secp256k1_scalar_inverse(&r, &a);
-#if defined(BK_HAS_GLV)
-    secp256k1_scalar_split_lambda(&r1, &r2, &a);
-#else
     secp256k1_scalar_split_half(&r1, &r2, &a);
-#endif
     SECP256K1_CHECKMEM_DEFINE(&a, sizeof(a));
     SECP256K1_CHECKMEM_DEFINE(&r, sizeof(r));
     SECP256K1_CHECKMEM_DEFINE(&r1, sizeof(r1));
@@ -236,37 +232,8 @@ static void run_ecmult_ctime_tests(void) {
     SECP256K1_CHECKMEM_DEFINE(&rj, sizeof(rj));
     CHECK(secp256k1_gej_is_infinity(&rj));
 
-#if defined(BK_HAS_GLV)
-    /* Constant-time ecmult_const_xonly with public n/d and secret nonzero scalar. */
-    secp256k1_fe_set_int(&d, 23);
-    secp256k1_fe_mul(&d, &d, &secp256k1_const_beta);
-    secp256k1_fe_mul(&num, &pub.x, &d);
-
-    SECP256K1_CHECKMEM_UNDEFINE(&k, sizeof(k));
-    ok = secp256k1_ecmult_const_xonly(&rx, &pub.x, NULL, &k, 0);
-    SECP256K1_CHECKMEM_DEFINE(&ok, sizeof(ok));
-    SECP256K1_CHECKMEM_DEFINE(&rx, sizeof(rx));
-    CHECK(ok);
-    {
-        secp256k1_ge refge;
-        secp256k1_ge_set_gej_var(&refge, &refj);
-        CHECK(secp256k1_fe_equal(&rx, &refge.x));
-    }
-
-    ok = secp256k1_ecmult_const_xonly(&rx, &num, &d, &k, 1);
-    SECP256K1_CHECKMEM_DEFINE(&k, sizeof(k));
-    SECP256K1_CHECKMEM_DEFINE(&ok, sizeof(ok));
-    SECP256K1_CHECKMEM_DEFINE(&rx, sizeof(rx));
-    CHECK(ok);
-    {
-        secp256k1_ge refge;
-        secp256k1_ge_set_gej_var(&refge, &refj);
-        CHECK(secp256k1_fe_equal(&rx, &refge.x));
-    }
-#else
     (void)ok; (void)rx; (void)num; (void)d;
     SECP256K1_CHECKMEM_DEFINE(&k, sizeof(k));
-#endif
 
     secp256k1_ecmult_gen_context_clear(&gen_ctx);
 }

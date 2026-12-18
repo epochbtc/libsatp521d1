@@ -8,9 +8,7 @@ Do not use with real secret keys.
 satp521d1 is y^2 = x^3 - 3x + b over 2^521 - 1, has no efficient
 endomorphism, and uses SHA-512 (tagged hashes, hash_wide, RFC 6979).
 
-Derived from libbkcurves' reference for its bk383 and bk511 curves
-(y^2 = x^3 + b with a GLV endomorphism, SHA-256); the Curve record keeps the
-optional fields (beta, lam, SHA-256) that such curves need.
+Derived from the Python reference of libbkcurves.
 """
 
 import hashlib
@@ -29,8 +27,6 @@ class Curve:
     n: int
     gx: int
     gy: int
-    beta: Optional[int] = None  # cube root of 1 mod p (GLV curves only)
-    lam: Optional[int] = None  # cube root of 1 mod n with lam*G = (beta*gx, gy)
     a: int = 0  # curve coefficient: y^2 = x^3 + a*x + b
     hash: str = "sha256"  # hash function for tagged hashes and RFC 6979
     ecdsa_msg_bytes: Optional[int] = None  # ECDSA message length (default: size)
@@ -348,15 +344,9 @@ def check_curve(C: Curve) -> None:
         c = (pow(x, 3, p) + C.a * x + C.b) % p
         assert pow(c, (p - 1) // 2, p) != 1
     assert point_mul(C, G(C), n) is None, "n * G = infinity"
-    if C.a == 0:
-        assert p % 12 == 7, "p = 7 mod 12"
-        assert pow(C.beta, 3, p) == 1 and C.beta != 1
-        assert pow(C.lam, 3, n) == 1 and C.lam != 1
-        assert point_mul(C, G(C), C.lam) == (C.beta * C.gx % p, C.gy), "GLV endomorphism"
-    else:
-        assert C.a == -3 and C.beta is None and C.lam is None
-        # Twist order 2(p+1) - n is prime too (checked with full proofs elsewhere).
-        assert 2 * (p + 1) - n != n
+    assert C.a == -3
+    # Twist order 2(p+1) - n is prime too (checked with full proofs elsewhere).
+    assert 2 * (p + 1) - n != n
     # The encoding has 8*size - bits spare top bits; the top one holds the y
     # parity, the others must be zero.
     assert 1 <= 8 * C.size - C.bits <= 7

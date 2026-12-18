@@ -70,12 +70,11 @@ static int nonce_function_bkschnorr_impl(
     piece[1] = pk;         len[1] = BK_L;
     piece[2] = msg;        len[2] = msglen;
     bk_hash_wide(hash_ctx, nonce, algo, algolen, piece, len, msglen ? 3 : 2);
-    /* Mask to BK_SC_BITS bits to match bip-bk-schnorr hash_to_scalar (the top
-     * bit for bk383/bk511, the top seven for satp521d1). The curve orders
-     * satisfy 2^BK_SC_BITS - n < 2^193 (bk383) / 2^256 (bk511) / 2^260
-     * (satp521d1), so reducing mod n has statistical bias < 2^-190 / < 2^-254
-     * / < 2^-260. All BK_SC_BITS bits come from full hash outputs (two
-     * SHA-512 outputs for satp521d1), never from a hash shorter than the
+    /* Mask to BK_SC_BITS bits to match bip-bk-schnorr hash_to_scalar (the
+     * top seven bits are cleared). The curve order satisfies
+     * 2^BK_SC_BITS - n < 2^260, so reducing mod n has statistical bias
+     * < 2^-260. All BK_SC_BITS bits come from full hash outputs (two
+     * SHA-512 outputs), never from a hash shorter than the
      * scalar. */
     nonce[0] &= BK_TOP_BYTE_MASK;
 
@@ -121,13 +120,8 @@ static void bk_schnorrsig_challenge(
     piece[0] = r;   len[0] = BK_L;
     piece[1] = pk;  len[1] = BK_L;
     piece[2] = msg; len[2] = msglen;
-#if defined(BK_HASH_SHA512)
     bk_hash_wide(hash_ctx, buf, bkschnorr_challenge_tag, sizeof(bkschnorr_challenge_tag) - 1,
                  piece, len, msglen ? 3 : 2);
-#else
-    bk_hash_wide_midstate(hash_ctx, buf, bkschnorr_challenge_mid0, bkschnorr_challenge_mid1,
-                          piece, len, msglen ? 3 : 2);
-#endif
     buf[0] &= BK_TOP_BYTE_MASK;
     secp256k1_scalar_set_bytes(e, buf, NULL);
 }
@@ -253,8 +247,7 @@ int BK_FN(schnorrsig_sign_custom)(
     return bk_schnorrsig_sign_internal(ctx, sig, msg, msglen, keypair, noncefp, ndata);
 }
 
-/* Cold fallback for e == 0 or rare oversized HGCD quotient: standard 2D ecmult.
- * The only path for curves without an endomorphism. */
+/* Verification: R' = s*G - e*P with one Strauss ecmult. */
 static BK_NOINLINE int bk_schnorr_verify_2d(
     const secp256k1_ge *rge,
     const secp256k1_ge *pk,
@@ -311,20 +304,6 @@ int BK_FN(schnorrsig_verify)(
 
     bk_schnorrsig_challenge(secp256k1_get_hash_context(ctx), &e, sig, pk_enc, msg, msglen);
 
-#if !defined(EXHAUSTIVE_TEST_ORDER) && defined(BK_HAS_GLV)
-    /* Fast path: 4D Eisenstein-Antipa-GLV verification.
-     * R == s*G - e*P  <=>  v*R + u*P + (-v*s)*G == O  for v != 0 (mod n), u = v*e. */
-    {
-        secp256k1_scalar v, w;
-        uint64_t v1[3], v2[3], u1[3], u2[3];
-        if (!secp256k1_scalar_is_zero(&e) &&
-            bk_scalar_eisenstein_hgcd(v1, v2, u1, u2, &v, &e)) {
-            secp256k1_scalar_mul(&w, &v, &s);
-            secp256k1_scalar_negate(&w, &w);
-            return bk_ecmult_verify_4d(&rge, &pk, v1, v2, u1, u2, &w);
-        }
-    }
-#endif
 
     return bk_schnorr_verify_2d(&rge, &pk, &e, &s);
 }

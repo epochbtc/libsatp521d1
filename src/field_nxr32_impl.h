@@ -199,44 +199,6 @@ static void bk_fe_words_from_limbs(uint32_t *w, const uint32_t *n) {
 
 /* Unpack BK_FE_WORDS little-endian 32-bit words into canonical limbs. */
 SECP256K1_INLINE static void bk_fe_limbs_from_words(uint32_t *n, const uint32_t *w) {
-#if BK_FE_N == 20 && BK_FE_R == 26
-    n[ 0] = w[0] & BK_FE_M;
-    n[ 1] = ((w[0] >> 26) | (w[1] <<  6)) & BK_FE_M;
-    n[ 2] = ((w[1] >> 20) | (w[2] << 12)) & BK_FE_M;
-    n[ 3] = ((w[2] >> 14) | (w[3] << 18)) & BK_FE_M;
-    n[ 4] = ((w[3] >>  8) | (w[4] << 24)) & BK_FE_M;
-    n[ 5] = (w[4] >>  2) & BK_FE_M;
-    n[ 6] = ((w[4] >> 28) | (w[5] <<  4)) & BK_FE_M;
-    n[ 7] = ((w[5] >> 22) | (w[6] << 10)) & BK_FE_M;
-    n[ 8] = ((w[6] >> 16) | (w[7] << 16)) & BK_FE_M;
-    n[ 9] = ((w[7] >> 10) | (w[8] << 22)) & BK_FE_M;
-    n[10] = (w[8] >>  4) & BK_FE_M;
-    n[11] = ((w[8] >> 30) | (w[9] <<  2)) & BK_FE_M;
-    n[12] = ((w[9] >> 24) | (w[10] <<  8)) & BK_FE_M;
-    n[13] = ((w[10] >> 18) | (w[11] << 14)) & BK_FE_M;
-    n[14] = ((w[11] >> 12) | (w[12] << 20)) & BK_FE_M;
-    n[15] = (w[12] >>  6) & BK_FE_M;
-    n[16] = w[13] & BK_FE_M;
-    n[17] = ((w[13] >> 26) | (w[14] <<  6)) & BK_FE_M;
-    n[18] = ((w[14] >> 20) | (w[15] << 12)) & BK_FE_M;
-    n[19] = (w[15] >> 14) & BK_FE_TOPM;
-#elif BK_FE_N == 15 && BK_FE_R == 26
-    n[ 0] = w[0] & BK_FE_M;
-    n[ 1] = ((w[0] >> 26) | (w[1] <<  6)) & BK_FE_M;
-    n[ 2] = ((w[1] >> 20) | (w[2] << 12)) & BK_FE_M;
-    n[ 3] = ((w[2] >> 14) | (w[3] << 18)) & BK_FE_M;
-    n[ 4] = ((w[3] >>  8) | (w[4] << 24)) & BK_FE_M;
-    n[ 5] = (w[4] >>  2) & BK_FE_M;
-    n[ 6] = ((w[4] >> 28) | (w[5] <<  4)) & BK_FE_M;
-    n[ 7] = ((w[5] >> 22) | (w[6] << 10)) & BK_FE_M;
-    n[ 8] = ((w[6] >> 16) | (w[7] << 16)) & BK_FE_M;
-    n[ 9] = ((w[7] >> 10) | (w[8] << 22)) & BK_FE_M;
-    n[10] = (w[8] >>  4) & BK_FE_M;
-    n[11] = ((w[8] >> 30) | (w[9] <<  2)) & BK_FE_M;
-    n[12] = ((w[9] >> 24) | (w[10] <<  8)) & BK_FE_M;
-    n[13] = ((w[10] >> 18) | (w[11] << 14)) & BK_FE_M;
-    n[14] = (w[11] >> 12) & BK_FE_TOPM;
-#else
     int i;
     for (i = 0; i < BK_FE_N; i++) {
         int bit = i * BK_FE_R;
@@ -245,7 +207,6 @@ SECP256K1_INLINE static void bk_fe_limbs_from_words(uint32_t *n, const uint32_t 
         if (sh != 0 && j + 1 < BK_FE_WORDS) v |= w[j + 1] << (32 - sh);
         n[i] = v & (i == BK_FE_N - 1 ? BK_FE_TOPM : BK_FE_M);
     }
-#endif
 }
 
 static void secp256k1_fe_impl_set_bytes_mod(secp256k1_fe *r, const unsigned char *a) {
@@ -310,9 +271,6 @@ SECP256K1_INLINE static void secp256k1_fe_impl_negate_unchecked(secp256k1_fe *r,
     r->n[0] = bk_fe_p[0] * k + (k - 1) * ((uint32_t)1 << BK_FE_R) - a->n[0];
     r->n[1] = BK_FE_M * k - (k - 1) - a->n[1];
     for (i = 2; i < BK_FE_N - 1; i++) r->n[i] = BK_FE_M * k - a->n[i];
-#elif BK_FE_N == 15 || BK_FE_N == 20
-    r->n[0] = bk_fe_p[0] * k - a->n[0];
-    for (i = 1; i < BK_FE_N - 1; i++) r->n[i] = BK_FE_M * k - a->n[i];
 #else
     for (i = 0; i < BK_FE_N - 1; i++) r->n[i] = bk_fe_p[i] * k - a->n[i];
 #endif
@@ -341,9 +299,6 @@ SECP256K1_INLINE static void secp256k1_fe_impl_sub(secp256k1_fe *r, const secp25
     r->n[0] = a->n[0] + (bk_fe_p[0] * k + (k - 1) * ((uint32_t)1 << BK_FE_R) - b->n[0]);
     r->n[1] = a->n[1] + (BK_FE_M * k - (k - 1) - b->n[1]);
     for (i = 2; i < BK_FE_N - 1; i++) r->n[i] = a->n[i] + (BK_FE_M * k - b->n[i]);
-#elif BK_FE_N == 15 || BK_FE_N == 20
-    r->n[0] = a->n[0] + (bk_fe_p[0] * k - b->n[0]);
-    for (i = 1; i < BK_FE_N - 1; i++) r->n[i] = a->n[i] + (BK_FE_M * k - b->n[i]);
 #else
     for (i = 0; i < BK_FE_N - 1; i++) r->n[i] = a->n[i] + (bk_fe_p[i] * k - b->n[i]);
 #endif
@@ -357,165 +312,12 @@ SECP256K1_INLINE static void secp256k1_fe_impl_sub2(secp256k1_fe *r, const secp2
     r->n[0] = a->n[0] + (bk_fe_p[0] * k + (k - 1) * ((uint32_t)1 << BK_FE_R) - 2 * b->n[0]);
     r->n[1] = a->n[1] + (BK_FE_M * k - (k - 1) - 2 * b->n[1]);
     for (i = 2; i < BK_FE_N - 1; i++) r->n[i] = a->n[i] + (BK_FE_M * k - 2 * b->n[i]);
-#elif BK_FE_N == 15 || BK_FE_N == 20
-    r->n[0] = a->n[0] + (bk_fe_p[0] * k - 2 * b->n[0]);
-    for (i = 1; i < BK_FE_N - 1; i++) r->n[i] = a->n[i] + (BK_FE_M * k - 2 * b->n[i]);
 #else
     for (i = 0; i < BK_FE_N - 1; i++) r->n[i] = a->n[i] + (bk_fe_p[i] * k - 2 * b->n[i]);
 #endif
     r->n[BK_FE_N - 1] = a->n[BK_FE_N - 1] + (k * BK_FE_TOPM - 2 * b->n[BK_FE_N - 1]);
 }
 
-#if BK_FE_N == 15 || BK_FE_N == 20
-#define BK_FE_HAS_TIGHT_OPS 1
-
-/* r = a + 2*p - b for fresh mul/sqr b (limbs <= M+256, top <= TOPM+256). */
-SECP256K1_INLINE static void bk_fe_impl_sub_m1_tight(secp256k1_fe *r, const secp256k1_fe *a, const secp256k1_fe * SECP256K1_RESTRICT b) {
-    int i;
-#if BK_FE_NEG_BORROW
-    r->n[0] = a->n[0] + (2 * bk_fe_p[0] + ((uint32_t)1 << BK_FE_R) - b->n[0]);
-    r->n[1] = a->n[1] + (2 * BK_FE_M - 1 - b->n[1]);
-    for (i = 2; i < BK_FE_N - 1; i++) r->n[i] = a->n[i] + (2 * BK_FE_M - b->n[i]);
-#else
-    r->n[0] = a->n[0] + (2 * bk_fe_p[0] - b->n[0]);
-    for (i = 1; i < BK_FE_N - 1; i++) r->n[i] = a->n[i] + (2 * BK_FE_M - b->n[i]);
-#endif
-    r->n[BK_FE_N - 1] = a->n[BK_FE_N - 1] + (2 * BK_FE_TOPM - b->n[BK_FE_N - 1]);
-}
-
-/* r = 2*p - a for fresh mul/sqr a (limbs <= M+256, top <= TOPM+256). */
-SECP256K1_INLINE static void bk_fe_impl_neg_m1_tight(secp256k1_fe *r, const secp256k1_fe *a) {
-    int i;
-#if BK_FE_NEG_BORROW
-    r->n[0] = 2 * bk_fe_p[0] + ((uint32_t)1 << BK_FE_R) - a->n[0];
-    r->n[1] = 2 * BK_FE_M - 1 - a->n[1];
-    for (i = 2; i < BK_FE_N - 1; i++) r->n[i] = 2 * BK_FE_M - a->n[i];
-#else
-    r->n[0] = 2 * bk_fe_p[0] - a->n[0];
-    for (i = 1; i < BK_FE_N - 1; i++) r->n[i] = 2 * BK_FE_M - a->n[i];
-#endif
-    r->n[BK_FE_N - 1] = 2 * BK_FE_TOPM - a->n[BK_FE_N - 1];
-}
-
-/* r = parallel_reduce(a + b) for low-mag inputs (sum limbs <= 16*M). r must not alias a or b. */
-SECP256K1_INLINE static void bk_fe_impl_add_reduce_par(secp256k1_fe * SECP256K1_RESTRICT r, const secp256k1_fe *a, const secp256k1_fe *b) {
-    uint32_t t0 = a->n[0] + b->n[0];
-    uint32_t t1 = a->n[1] + b->n[1];
-    uint32_t tN;
-    uint64_t c0;
-    int i;
-    for (i = 2; i < BK_FE_N - 1; i++) {
-        r->n[i] = ((a->n[i] + b->n[i]) & BK_FE_M) + ((a->n[i - 1] + b->n[i - 1]) >> BK_FE_R);
-    }
-    tN = a->n[BK_FE_N - 1] + b->n[BK_FE_N - 1];
-    r->n[BK_FE_N - 1] = (tN & BK_FE_TOPM) + ((a->n[BK_FE_N - 2] + b->n[BK_FE_N - 2]) >> BK_FE_R);
-    c0 = (uint64_t)(t0 & BK_FE_M) + (uint64_t)(tN >> BK_FE_TOP) * (uint32_t)BK_FE_C;
-    r->n[0] = (uint32_t)c0 & BK_FE_M;
-    r->n[1] = (t1 & BK_FE_M) + (t0 >> BK_FE_R) + (uint32_t)(c0 >> BK_FE_R);
-}
-
-/* r = parallel_reduce(a + 2*p - b) for fresh mul/sqr b (limbs <= M+256, top <= TOPM+256). r must not alias a or b. */
-SECP256K1_INLINE static void bk_fe_impl_sub_m1_reduce_par(secp256k1_fe * SECP256K1_RESTRICT r, const secp256k1_fe *a, const secp256k1_fe *b) {
-    uint32_t t0, t1, tN;
-    uint64_t c0;
-    int i;
-#if BK_FE_NEG_BORROW
-    t0 = a->n[0] + (2 * bk_fe_p[0] + ((uint32_t)1 << BK_FE_R) - b->n[0]);
-    t1 = a->n[1] + (2 * BK_FE_M - 1 - b->n[1]);
-#else
-    t0 = a->n[0] + (2 * bk_fe_p[0] - b->n[0]);
-    t1 = a->n[1] + (2 * BK_FE_M - b->n[1]);
-#endif
-    r->n[2] = ((a->n[2] + (2 * BK_FE_M - b->n[2])) & BK_FE_M) + (t1 >> BK_FE_R);
-    for (i = 3; i < BK_FE_N - 1; i++) {
-        r->n[i] = ((a->n[i] + (2 * BK_FE_M - b->n[i])) & BK_FE_M)
-                + ((a->n[i - 1] + (2 * BK_FE_M - b->n[i - 1])) >> BK_FE_R);
-    }
-    tN = a->n[BK_FE_N - 1] + (2 * BK_FE_TOPM - b->n[BK_FE_N - 1]);
-    r->n[BK_FE_N - 1] = (tN & BK_FE_TOPM) + ((a->n[BK_FE_N - 2] + (2 * BK_FE_M - b->n[BK_FE_N - 2])) >> BK_FE_R);
-    c0 = (uint64_t)(t0 & BK_FE_M) + (uint64_t)(tN >> BK_FE_TOP) * (uint32_t)BK_FE_C;
-    r->n[0] = (uint32_t)c0 & BK_FE_M;
-    r->n[1] = (t1 & BK_FE_M) + (t0 >> BK_FE_R) + (uint32_t)(c0 >> BK_FE_R);
-}
-
-/* Fused doubling step for fresh l2=L^2 and t=X1*S (limbs <= M+256, top <= TOPM+256). */
-SECP256K1_INLINE static void bk_fe_impl_double_x_t(secp256k1_fe * SECP256K1_RESTRICT rx, secp256k1_fe * SECP256K1_RESTRICT t) {
-    uint32_t x[BK_FE_N], l2_i, t_i;
-    uint64_t c0;
-    int i;
-    l2_i = rx->n[0]; t_i = t->n[0];
-#if BK_FE_NEG_BORROW
-    x[0]    = l2_i + (4 * bk_fe_p[0] + 3 * ((uint32_t)1 << BK_FE_R) - 2 * t_i);
-    t->n[0] = 3 * t_i + (2 * bk_fe_p[0] + ((uint32_t)1 << BK_FE_R) - l2_i);
-    l2_i = rx->n[1]; t_i = t->n[1];
-    x[1]    = l2_i + (4 * BK_FE_M - 3 - 2 * t_i);
-    t->n[1] = 3 * t_i + (2 * BK_FE_M - 1 - l2_i);
-#else
-    x[0]    = l2_i + (4 * bk_fe_p[0] - 2 * t_i);
-    t->n[0] = 3 * t_i + (2 * bk_fe_p[0] - l2_i);
-    l2_i = rx->n[1]; t_i = t->n[1];
-    x[1]    = l2_i + (4 * BK_FE_M - 2 * t_i);
-    t->n[1] = 3 * t_i + (2 * BK_FE_M - l2_i);
-#endif
-    for (i = 2; i < BK_FE_N - 1; i++) {
-        l2_i = rx->n[i]; t_i = t->n[i];
-        x[i]    = l2_i + (4 * BK_FE_M - 2 * t_i);
-        t->n[i] = 3 * t_i + (2 * BK_FE_M - l2_i);
-    }
-    l2_i = rx->n[BK_FE_N - 1]; t_i = t->n[BK_FE_N - 1];
-    x[BK_FE_N - 1]    = l2_i + (4 * BK_FE_TOPM - 2 * t_i);
-    t->n[BK_FE_N - 1] = 3 * t_i + (2 * BK_FE_TOPM - l2_i);
-    c0 = (uint64_t)(x[0] & BK_FE_M) + (uint64_t)(x[BK_FE_N - 1] >> BK_FE_TOP) * (uint32_t)BK_FE_C;
-    rx->n[0] = (uint32_t)c0 & BK_FE_M;
-    rx->n[1] = (x[1] & BK_FE_M) + (x[0] >> BK_FE_R) + (uint32_t)(c0 >> BK_FE_R);
-    for (i = 2; i < BK_FE_N - 1; i++) {
-        rx->n[i] = (x[i] & BK_FE_M) + (x[i - 1] >> BK_FE_R);
-    }
-    rx->n[BK_FE_N - 1] = (x[BK_FE_N - 1] & BK_FE_TOPM) + (x[BK_FE_N - 2] >> BK_FE_R);
-}
-
-/* Fused addition step for fresh i2=I^2, t=U1*H^2, h3=H^3 (limbs <= M+256, top <= TOPM+256). */
-SECP256K1_INLINE static void bk_fe_impl_add_x_t(secp256k1_fe * SECP256K1_RESTRICT rx, secp256k1_fe * SECP256K1_RESTRICT t, const secp256k1_fe * SECP256K1_RESTRICT h3) {
-    uint32_t x[BK_FE_N], i2_i, t_i, h3_i, base;
-    uint64_t c0;
-    int i;
-    i2_i = rx->n[0]; t_i = t->n[0]; h3_i = h3->n[0];
-#if BK_FE_NEG_BORROW
-    base    = i2_i + (4 * bk_fe_p[0] + 3 * ((uint32_t)1 << BK_FE_R) - 2 * t_i - h3_i);
-    x[0]    = base;
-    t->n[0] = base + (2 * bk_fe_p[0] + ((uint32_t)1 << BK_FE_R) - t_i);
-    i2_i = rx->n[1]; t_i = t->n[1]; h3_i = h3->n[1];
-    base    = i2_i + (4 * BK_FE_M - 3 - 2 * t_i - h3_i);
-    x[1]    = base;
-    t->n[1] = base + (2 * BK_FE_M - 1 - t_i);
-#else
-    base    = i2_i + (4 * bk_fe_p[0] - 2 * t_i - h3_i);
-    x[0]    = base;
-    t->n[0] = base + (2 * bk_fe_p[0] - t_i);
-    i2_i = rx->n[1]; t_i = t->n[1]; h3_i = h3->n[1];
-    base    = i2_i + (4 * BK_FE_M - 2 * t_i - h3_i);
-    x[1]    = base;
-    t->n[1] = base + (2 * BK_FE_M - t_i);
-#endif
-    for (i = 2; i < BK_FE_N - 1; i++) {
-        i2_i = rx->n[i]; t_i = t->n[i]; h3_i = h3->n[i];
-        base    = i2_i + (4 * BK_FE_M - 2 * t_i - h3_i);
-        x[i]    = base;
-        t->n[i] = base + (2 * BK_FE_M - t_i);
-    }
-    i2_i = rx->n[BK_FE_N - 1]; t_i = t->n[BK_FE_N - 1]; h3_i = h3->n[BK_FE_N - 1];
-    base              = i2_i + (4 * BK_FE_TOPM - 2 * t_i - h3_i);
-    x[BK_FE_N - 1]    = base;
-    t->n[BK_FE_N - 1] = base + (2 * BK_FE_TOPM - t_i);
-    c0 = (uint64_t)(x[0] & BK_FE_M) + (uint64_t)(x[BK_FE_N - 1] >> BK_FE_TOP) * (uint32_t)BK_FE_C;
-    rx->n[0] = (uint32_t)c0 & BK_FE_M;
-    rx->n[1] = (x[1] & BK_FE_M) + (x[0] >> BK_FE_R) + (uint32_t)(c0 >> BK_FE_R);
-    for (i = 2; i < BK_FE_N - 1; i++) {
-        rx->n[i] = (x[i] & BK_FE_M) + (x[i - 1] >> BK_FE_R);
-    }
-    rx->n[BK_FE_N - 1] = (x[BK_FE_N - 1] & BK_FE_TOPM) + (x[BK_FE_N - 2] >> BK_FE_R);
-}
-#endif
 
 #include BK_FE_MUL_HEADER
 
@@ -592,16 +394,6 @@ SECP256K1_INLINE static void secp256k1_fe_impl_half(secp256k1_fe *r) {
 SECP256K1_INLINE static void secp256k1_fe_impl_mul_3_half(secp256k1_fe *r) {
     uint32_t mask = -(r->n[0] & 1);
     int i;
-#if BK_FE_N == 15 || BK_FE_N == 20
-    /* For bk383/bk511, bk_fe_p[1..N-2] == BK_FE_M (odd) and bk_fe_p[N-1] == BK_FE_TOPM (odd),
-     * so (3*r->n[i+1] + (bk_fe_p[i+1] & mask)) & 1 == (r->n[i+1] ^ mask) & 1. */
-    uint32_t m_mid = BK_FE_M & mask;
-    r->n[0] = ((3 * r->n[0] + (bk_fe_p[0] & mask)) >> 1) + (((r->n[1] ^ mask) & 1) << (BK_FE_R - 1));
-    for (i = 1; i < BK_FE_N - 1; i++) {
-        r->n[i] = ((3 * r->n[i] + m_mid) >> 1) + (((r->n[i + 1] ^ mask) & 1) << (BK_FE_R - 1));
-    }
-    r->n[BK_FE_N - 1] = (3 * r->n[BK_FE_N - 1] + (BK_FE_TOPM & mask)) >> 1;
-#else
     uint32_t cur = 3 * r->n[0] + (bk_fe_p[0] & mask);
     for (i = 1; i < BK_FE_N; i++) {
         uint32_t nxt = 3 * r->n[i] + (bk_fe_p[i] & mask);
@@ -609,7 +401,6 @@ SECP256K1_INLINE static void secp256k1_fe_impl_mul_3_half(secp256k1_fe *r) {
         cur = nxt;
     }
     r->n[BK_FE_N - 1] = cur >> 1;
-#endif
 }
 
 /* a^e for e = (2^ones - 1) * 2^lowbits + low. The exponent is public. */

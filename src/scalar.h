@@ -94,11 +94,6 @@ static int secp256k1_scalar_eq(const secp256k1_scalar *a, const secp256k1_scalar
 /** Find r1 and r2 such that r1+r2*2^BK_SC_SPLIT_G = k. */
 static void secp256k1_scalar_split_half(secp256k1_scalar *r1, secp256k1_scalar *r2, const secp256k1_scalar *k);
 
-/** Find r1 and r2 such that r1+r2*lambda = k, where r1 and r2 or their
- *  negations are below 2^BK_SC_HALF_BITS (see secp256k1_ge_mul_lambda). It is
- *  required that r1, r2, and k all point to different objects. */
-static void secp256k1_scalar_split_lambda(secp256k1_scalar * SECP256K1_RESTRICT r1, secp256k1_scalar * SECP256K1_RESTRICT r2, const secp256k1_scalar * SECP256K1_RESTRICT k);
-
 
 /** If flag is 1, set *r equal to *a; if flag is 0, leave it. Constant-time.  Both *r and *a must be initialized. Flag must be 0 or 1. */
 static void secp256k1_scalar_cmov(secp256k1_scalar *r, const secp256k1_scalar *a, int flag);
