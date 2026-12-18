@@ -23,12 +23,34 @@ under the MIT license ([COPYING](COPYING)).
 The group has prime order `n` (cofactor 1, `n < p`, about `2^521`), and the
 quadratic twist also has prime order. `b = 167884` is the smallest positive
 `b` with both properties; the generator is the point with the smallest `x`
-(`x = 4`) and even `y`. It is the curve listed as "(NEW) Curve P-521" in
-Microsoft Research's NUMS curve-selection talks, with a generator and a name
-added here. It has no efficient endomorphism.
+(`x = 4`) and even `y`. It has no efficient endomorphism.
 
 The full specification, with constants, encodings, hash tags and the
 signature schemes, is in [bk/doc/satp521d1.md](bk/doc/satp521d1.md).
+
+### Prior art
+
+The curve was derived independently from these requirements: P-521's field
+and `a = -3`, cofactor 1, the smallest positive `b` that makes both the curve
+order and the twist order prime, and the generator with the smallest `x` and
+even `y`.
+
+A search for prior art afterwards found this exact curve (`b = 167884` over
+`2^521 - 1`) in a table in talks from Microsoft Research's NUMS
+curve-selection work, which used the same selection rule:
+
+- Michael Naehrig, "Selecting Elliptic Curves for Cryptography: 'Real World'
+  Issues", University of Washington number theory seminar, 2015-04-28:
+  <https://cryptosith.org/michael/data/talks/2015-04-28-UWNumberTheorySeminar.pdf>
+- The underlying work: Joppe W. Bos, Craig Costello, Patrick Longa, Michael
+  Naehrig, "Selecting Elliptic Curves for Cryptography: An Efficiency and
+  Security Analysis", Journal of Cryptographic Engineering 6 (2016); IACR
+  ePrint 2014/130: <https://eprint.iacr.org/2014/130>
+
+The selection rule and the first listing of `b = 167884` are theirs. The
+curve was not among the published NUMS curves, and no generator, name or
+implementation for it was found, so the generator, the name and the
+implementation here are new.
 
 | | bytes |
 |---|---|

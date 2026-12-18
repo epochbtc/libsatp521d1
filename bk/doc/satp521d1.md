@@ -49,21 +49,30 @@ fully factored). The same tool reproduces the published order of NIST P-521.
 
 ### 1.2 Prior appearance
 
-The curve is not new. Microsoft Research's "NUMS" work used the same rule
-(the field and equation of the NIST curve, smallest `b` with prime curve and
-twist orders), and a table in talks from that work lists `b = 167884` for
-`2^521 - 1`:
+The curve was derived independently from the requirements in 1.1. A search
+for prior art afterwards found that it is not new: Microsoft Research's
+"NUMS" curve-selection work used the same rule (the field and equation of
+the NIST curve, smallest `b` with prime curve and twist orders), and a table
+in talks from that work lists `b = 167884` for `2^521 - 1`:
 
 - Michael Naehrig, "Selecting Elliptic Curves for Cryptography: 'Real World'
-  Issues", University of Washington number theory seminar, 2015-04-28.
+  Issues", University of Washington number theory seminar, 2015-04-28
+  (<https://cryptosith.org/michael/data/talks/2015-04-28-UWNumberTheorySeminar.pdf>).
 - Craig Costello, "Selecting Elliptic Curves for Cryptography: an Efficiency
   and Security Analysis", ECC 2014.
 
+The underlying work is Joppe W. Bos, Craig Costello, Patrick Longa and
+Michael Naehrig, "Selecting Elliptic Curves for Cryptography: An Efficiency
+and Security Analysis", Journal of Cryptographic Engineering 6 (2016); IACR
+ePrint 2014/130 (<https://eprint.iacr.org/2014/130>). The selection rule and
+the first listing of `b = 167884` are theirs.
+
 It is not one of the published NUMS curves (those use the primes
-`2^256 - 189`, `2^384 - 317` and `2^512 - 569`; IACR ePrint 2014/130), and no
-generator, order, name or implementation for it was found. The agreement on
-`b` is an independent check of the search. The generator and the constants
-above were computed for this library.
+`2^256 - 189`, `2^384 - 317` and `2^512 - 569`), and no generator, order,
+name or implementation for it was found. The agreement on `b` is an
+independent check of the search. The generator, the name and the
+implementation are new here; the constants above were computed for this
+library.
 
 The name follows `secp256k1` in shape; `d1` follows the NUMS Weierstrass
 curve names.
