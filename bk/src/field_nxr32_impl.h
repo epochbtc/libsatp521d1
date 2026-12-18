@@ -251,10 +251,11 @@ SECP256K1_INLINE static void bk_fe_limbs_from_words(uint32_t *n, const uint32_t 
 static void secp256k1_fe_impl_set_bytes_mod(secp256k1_fe *r, const unsigned char *a) {
     uint32_t w[BK_FE_WORDS];
     int i;
-    for (i = 0; i < BK_FE_WORDS; i++) {
-        const unsigned char *p = a + 4 * (BK_FE_WORDS - 1 - i);
-        w[i] = ((uint32_t)p[0] << 24) | ((uint32_t)p[1] << 16) |
-               ((uint32_t)p[2] << 8)  |  (uint32_t)p[3];
+    /* Byte-wise, so BK_FE_BYTES need not be a multiple of 4 (66 for 2^521 - 1). */
+    for (i = 0; i < BK_FE_WORDS; i++) w[i] = 0;
+    for (i = 0; i < BK_FE_BYTES; i++) {
+        int bit = 8 * (BK_FE_BYTES - 1 - i);
+        w[bit >> 5] |= (uint32_t)a[i] << (bit & 31);
     }
     bk_fe_limbs_from_words(r->n, w);
 #if BK_FE_K < 8 * BK_FE_BYTES
@@ -278,10 +279,11 @@ static int secp256k1_fe_impl_set_bytes_limit(secp256k1_fe *r, const unsigned cha
 #if BK_FE_K < 8 * BK_FE_BYTES
     too_big = (uint32_t)((a[0] >> (BK_FE_K - 8 * (BK_FE_BYTES - 1))) != 0);
 #endif
-    for (i = 0; i < BK_FE_WORDS; i++) {
-        const unsigned char *p = a + 4 * (BK_FE_WORDS - 1 - i);
-        w[i] = ((uint32_t)p[0] << 24) | ((uint32_t)p[1] << 16) |
-               ((uint32_t)p[2] << 8)  |  (uint32_t)p[3];
+    /* Byte-wise, so BK_FE_BYTES need not be a multiple of 4 (66 for 2^521 - 1). */
+    for (i = 0; i < BK_FE_WORDS; i++) w[i] = 0;
+    for (i = 0; i < BK_FE_BYTES; i++) {
+        int bit = 8 * (BK_FE_BYTES - 1 - i);
+        w[bit >> 5] |= (uint32_t)a[i] << (bit & 31);
     }
     bk_fe_limbs_from_words(r->n, w);
     for (i = BK_FE_N - 1; i >= 0; i--) {
@@ -295,13 +297,9 @@ static void secp256k1_fe_impl_get_bytes(unsigned char *r, const secp256k1_fe *a)
     uint32_t w[BK_FE_WORDS];
     int i;
     bk_fe_words_from_limbs(w, a->n);
-    for (i = 0; i < BK_FE_WORDS; i++) {
-        unsigned char *p = r + 4 * (BK_FE_WORDS - 1 - i);
-        uint32_t v = w[i];
-        p[0] = (unsigned char)(v >> 24);
-        p[1] = (unsigned char)(v >> 16);
-        p[2] = (unsigned char)(v >> 8);
-        p[3] = (unsigned char)v;
+    for (i = 0; i < BK_FE_BYTES; i++) {
+        int bit = 8 * (BK_FE_BYTES - 1 - i);
+        r[i] = (unsigned char)(w[bit >> 5] >> (bit & 31));
     }
 }
 
@@ -678,7 +676,16 @@ static void bk_fe_pow_schedule(secp256k1_fe *r, const secp256k1_fe *a, int ones,
         }
         VERIFY_CHECK(j == ones);
     }
-    /* Sliding 3-bit window for low. */
+    /* Sliding 3-bit window for low. A zero low (one run of lowbits squarings,
+     * as for (p+1)/4 = 2^519 when p = 2^521 - 1) may have lowbits > 64. */
+    VERIFY_CHECK(low == 0 || lowbits <= 64);
+    if (low == 0 && lowbits > 0) {
+        bk_fe_sqr_low(&x, &x);
+        if (lowbits > 1) {
+            bk_fe_sqr_n(&x, lowbits - 1);
+        }
+        lowbits = 0;
+    }
     i = lowbits - 1;
     while (i >= 0) {
         if (!((low >> i) & 1)) {
