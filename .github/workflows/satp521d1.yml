@@ -1,4 +1,4 @@
-# Tests for bk/ (satp521d1, bk383, bk511) on GitHub-hosted runners.
+# Tests for libsatp521d1 (bk/) on GitHub-hosted runners.
 name: satp521d1
 
 on:
@@ -27,12 +27,12 @@ jobs:
           - { cc: gcc, widemul: int64, flags: "-DUSE_FORCE_WIDEMUL_INT64" }
     steps:
       - uses: actions/checkout@v4
-      - name: Unit, verify, exhaustive and link tests (all three curves)
+      - name: Unit, verify, exhaustive and link tests (and the secp256k1 field cross-check)
         working-directory: bk
         run: make -j"$(nproc)" CC=${{ matrix.cc }} CFLAGS="-O2 -Werror ${{ matrix.flags }}" check
-      - name: Exhaustive tests on small groups (all but satp521d1 order 199)
+      - name: Exhaustive tests on the order-7 and order-13 groups
         working-directory: bk
-        run: make CC=${{ matrix.cc }} CFLAGS="-O2 -DVERIFY -Werror ${{ matrix.flags }}" EX_ORDERS="383:7 383:19 383:97 511:7 511:19 511:43 521:7 521:13" check-exhaustive-orders
+        run: make CC=${{ matrix.cc }} CFLAGS="-O2 -DVERIFY -Werror ${{ matrix.flags }}" EX_ORDERS="7 13" check-exhaustive-orders
 
   exhaustive-199:
     name: satp521d1 exhaustive test, order 199
@@ -43,7 +43,7 @@ jobs:
       - uses: actions/checkout@v4
       - name: Every pair of the order-199 group (VERIFY)
         working-directory: bk
-        run: make CFLAGS="-O2 -DVERIFY -Werror" EX_ORDERS="521:199" check-exhaustive-orders
+        run: make CFLAGS="-O2 -DVERIFY -Werror" EX_ORDERS="199" check-exhaustive-orders
 
   reference:
     name: reference, vectors and differential test
