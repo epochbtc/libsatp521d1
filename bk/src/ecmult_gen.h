@@ -40,6 +40,10 @@
 #    define COMB_RANGE 3
 #    define COMB_BLOCKS 1
 #    define COMB_TEETH 2
+#  elif EXHAUSTIVE_TEST_ORDER == 13
+#    define COMB_RANGE 4
+#    define COMB_BLOCKS 1
+#    define COMB_TEETH 2
 #  elif EXHAUSTIVE_TEST_ORDER == 19
 #    define COMB_RANGE 5
 #    define COMB_BLOCKS 2
@@ -52,6 +56,10 @@
 #    define COMB_RANGE 7
 #    define COMB_BLOCKS 1
 #    define COMB_TEETH 4
+#  elif EXHAUSTIVE_TEST_ORDER == 199
+#    define COMB_RANGE 8
+#    define COMB_BLOCKS 2
+#    define COMB_TEETH 2
 #  else
 #    error "Unknown EXHAUSTIVE_TEST_ORDER"
 #  endif
@@ -63,6 +71,7 @@
 /* Defaults give COMB_SPACING = 4 (3 doublings):
  * - bk383: (16, 6) -> 512 points (~48 KiB table)
  * - bk511: (22, 6) -> 704 points (~88 KiB table)
+ * - satp521d1: (22, 6) -> 704 points (~99 KiB table; 22 * 6 * 4 = 528 >= 521)
  * Only these default configs are committed in src/precomputed_ecmult_gen_bk*.c;
  * overriding COMB_BLOCKS/COMB_TEETH requires running `make precompute-ecmult-gen`
  * with matching CFLAGS. */
@@ -71,8 +80,10 @@
 #      define COMB_BLOCKS 16
 #    elif BK_CURVE == 511
 #      define COMB_BLOCKS 22
+#    elif BK_CURVE == 521
+#      define COMB_BLOCKS 22
 #    else
-#      error "ecmult_gen.h needs BK_CURVE 383 or 511"
+#      error "ecmult_gen.h needs BK_CURVE 383, 511 or 521"
 #    endif
 #    ifdef DEBUG_CONFIG
 #      pragma message DEBUG_CONFIG_MSG("COMB_BLOCKS undefined, assuming default value")

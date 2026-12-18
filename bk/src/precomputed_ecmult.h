@@ -19,11 +19,11 @@ extern "C" {
 #if defined(EXHAUSTIVE_TEST_ORDER)
 #  if EXHAUSTIVE_TEST_ORDER == 7
 #    define WINDOW_G 3
-#  elif EXHAUSTIVE_TEST_ORDER == 19
+#  elif EXHAUSTIVE_TEST_ORDER == 13 || EXHAUSTIVE_TEST_ORDER == 19
 #    define WINDOW_G 4
 #  elif EXHAUSTIVE_TEST_ORDER == 43
 #    define WINDOW_G 5
-#  elif EXHAUSTIVE_TEST_ORDER == 97
+#  elif EXHAUSTIVE_TEST_ORDER == 97 || EXHAUSTIVE_TEST_ORDER == 199
 #    define WINDOW_G 6
 #  else
 #    error "No known WINDOW_G for the specified exhaustive test group order."
@@ -38,8 +38,11 @@ static secp256k1_ge_storage bk_pre_g_split[ECMULT_TABLE_SIZE(WINDOW_G)];
 #  elif BK_CURVE == 511
 #    define bk_pre_g bk511_pre_g
 #    define bk_pre_g_split bk511_pre_g_split
+#  elif BK_CURVE == 521
+#    define bk_pre_g satp521d1_pre_g
+#    define bk_pre_g_split satp521d1_pre_g_split
 #  else
-#    error "precomputed_ecmult.h needs BK_CURVE 383 or 511"
+#    error "precomputed_ecmult.h needs BK_CURVE 383, 511 or 521"
 #  endif
 SECP256K1_LOCAL_VAR const secp256k1_ge_storage bk_pre_g[ECMULT_TABLE_SIZE(WINDOW_G)];
 SECP256K1_LOCAL_VAR const secp256k1_ge_storage bk_pre_g_split[ECMULT_TABLE_SIZE(WINDOW_G)];

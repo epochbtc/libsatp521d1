@@ -17,7 +17,7 @@
 #  undef ECMULT_CONST_GROUP_SIZE
 #  if EXHAUSTIVE_TEST_ORDER >= 19
 #    define ECMULT_CONST_GROUP_SIZE 4
-#  elif EXHAUSTIVE_TEST_ORDER == 7
+#  elif EXHAUSTIVE_TEST_ORDER == 7 || EXHAUSTIVE_TEST_ORDER == 13
 #    define ECMULT_CONST_GROUP_SIZE 2
 #  else
 #    error "Unknown EXHAUSTIVE_TEST_ORDER"
@@ -31,7 +31,11 @@
 #    define ECMULT_CONST_GROUP_SIZE 5
 #  endif
 #  define ECMULT_CONST_TABLE_SIZE (1L << (ECMULT_CONST_GROUP_SIZE - 1))
-#  define ECMULT_CONST_GROUPS (((BK_SC_HALF_BITS + 1) + ECMULT_CONST_GROUP_SIZE - 1) / ECMULT_CONST_GROUP_SIZE)
+#  if defined(BK_HAS_GLV)
+#    define ECMULT_CONST_GROUPS (((BK_SC_HALF_BITS + 1) + ECMULT_CONST_GROUP_SIZE - 1) / ECMULT_CONST_GROUP_SIZE)
+#  else
+#    define ECMULT_CONST_GROUPS ((BK_SC_BITS + ECMULT_CONST_GROUP_SIZE - 1) / ECMULT_CONST_GROUP_SIZE)
+#  endif
 #  define ECMULT_CONST_BITS (ECMULT_CONST_GROUPS * ECMULT_CONST_GROUP_SIZE)
 #endif
 
@@ -75,10 +79,14 @@ static void secp256k1_ecmult_const_odd_multiples_table_globalz(secp256k1_ge *pre
 } while (0)
 
 /* Precomputed K = (2^ECMULT_CONST_BITS - 2^(BK_SC_HALF_BITS + 1) - 1) * (1 + lambda) (mod n). */
-#if defined(EXHAUSTIVE_TEST_ORDER)
+#if defined(EXHAUSTIVE_TEST_ORDER) && defined(BK_HAS_GLV)
 /* With S_OFFSET = 0, K = (2^ECMULT_CONST_BITS - 1) * (1 + lambda) (mod EXHAUSTIVE_TEST_ORDER). */
 static const secp256k1_scalar secp256k1_ecmult_const_K =
     ((((1U << ECMULT_CONST_BITS) - 1U) * (1U + EXHAUSTIVE_TEST_LAMBDA)) % EXHAUSTIVE_TEST_ORDER);
+#elif defined(EXHAUSTIVE_TEST_ORDER)
+/* No endomorphism: K = 2^ECMULT_CONST_BITS - 1 (mod EXHAUSTIVE_TEST_ORDER). */
+static const secp256k1_scalar secp256k1_ecmult_const_K =
+    (((1U << ECMULT_CONST_BITS) - 1U) % EXHAUSTIVE_TEST_ORDER);
 #elif BK_CURVE == 383
 #  if ECMULT_CONST_BITS == 192
 static const secp256k1_scalar secp256k1_ecmult_const_K = {BK_ECMULT_CONST_K_192};
@@ -97,9 +105,85 @@ static const secp256k1_scalar secp256k1_ecmult_const_K = {BK_ECMULT_CONST_K_260}
 #  else
 #    error "Unknown ECMULT_CONST_BITS for bk511"
 #  endif
+#elif BK_CURVE == 521
+#  if ECMULT_CONST_BITS == 521
+static const secp256k1_scalar secp256k1_ecmult_const_K = {BK_ECMULT_CONST_K_521};
+#  elif ECMULT_CONST_BITS == 522
+static const secp256k1_scalar secp256k1_ecmult_const_K = {BK_ECMULT_CONST_K_522};
+#  elif ECMULT_CONST_BITS == 524
+static const secp256k1_scalar secp256k1_ecmult_const_K = {BK_ECMULT_CONST_K_524};
+#  elif ECMULT_CONST_BITS == 525
+static const secp256k1_scalar secp256k1_ecmult_const_K = {BK_ECMULT_CONST_K_525};
+#  else
+#    error "Unknown ECMULT_CONST_BITS for satp521d1"
+#  endif
 #else
-#  error "ecmult_const_impl.h needs BK_CURVE 383 or 511"
+#  error "ecmult_const_impl.h needs BK_CURVE 383, 511 or 521"
 #endif
+
+#if !defined(BK_HAS_GLV)
+static void secp256k1_ecmult_const(secp256k1_gej *r, const secp256k1_ge *a, const secp256k1_scalar *q) {
+    /* Mike Hamburg's signed-digit comb (https://eprint.iacr.org/2012/309,
+     * Section 3.3) without an endomorphism. Let l = ECMULT_CONST_BITS >= BITS.
+     * For v in [0, 2^l) with bits v_i, sum_i (2*v_i - 1) * 2^i = 2v + 1 - 2^l, so
+     *   v = (q + K) / 2 (mod n), K = 2^l - 1 (mod n)
+     * gives C_l(v, A) = (2v + 1 - 2^l) * A = q * A. v < n < 2^l, so every group of
+     * ECMULT_CONST_GROUP_SIZE bits of v selects an odd multiple +-(2j + 1) * A,
+     * j < 2^(GROUP_SIZE - 1), by a constant-time table scan.
+     *
+     * The table is in true affine coordinates (the a = 0 code uses the "global
+     * Z" isomorphic curve instead, where a = -3 doublings would be wrong). It
+     * depends only on the public point, so it is computed with a variable-time
+     * inversion. The scalar is handled in constant time: GROUPS - 1 runs of
+     * GROUP_SIZE doublings and 2 * GROUPS - 1 table scans and additions
+     * (secp256k1_gej_add_ge, which handles r == +-t without branches). */
+    secp256k1_scalar s;
+    secp256k1_ge pre_a[ECMULT_CONST_TABLE_SIZE];
+    secp256k1_fe zr[ECMULT_CONST_TABLE_SIZE];
+    secp256k1_fe global_z;
+    secp256k1_gej aj;
+    int group, i;
+
+    if (secp256k1_ge_is_infinity(a)) {
+        secp256k1_gej_set_infinity(r);
+        return;
+    }
+
+    /* s = (q + K) / 2. */
+    secp256k1_scalar_add(&s, q, &secp256k1_ecmult_const_K);
+    secp256k1_scalar_half(&s, &s);
+
+    /* Odd multiples of A in true affine coordinates. */
+    secp256k1_gej_set_ge(&aj, a);
+    secp256k1_ecmult_odd_multiples_table(ECMULT_CONST_TABLE_SIZE, pre_a, zr, &global_z, &aj);
+    secp256k1_ge_table_set_globalz(ECMULT_CONST_TABLE_SIZE, pre_a, zr);
+    secp256k1_fe_inv_var(&global_z, &global_z);
+    for (i = 0; i < ECMULT_CONST_TABLE_SIZE; i++) {
+        secp256k1_ge_set_ge_zinv(&pre_a[i], &pre_a[i], &global_z);
+        secp256k1_fe_normalize_weak(&pre_a[i].y);
+    }
+
+    for (group = ECMULT_CONST_GROUPS - 1; group >= 0; --group) {
+        /* get_bits_var is constant-time in the scalar, variable only in offset/count. */
+        unsigned int bits = secp256k1_scalar_get_bits_var(&s, (unsigned int)(group * ECMULT_CONST_GROUP_SIZE), ECMULT_CONST_GROUP_SIZE);
+        secp256k1_ge t;
+        int j;
+
+        ECMULT_CONST_TABLE_GET_GE(&t, pre_a, bits);
+        if (group == ECMULT_CONST_GROUPS - 1) {
+            secp256k1_gej_set_ge(r, &t);
+        } else {
+            for (j = 0; j < ECMULT_CONST_GROUP_SIZE; ++j) {
+                secp256k1_gej_double(r, r);
+            }
+            secp256k1_gej_add_ge(r, r, &t);
+        }
+        secp256k1_ge_clear(&t);
+    }
+
+    secp256k1_scalar_clear(&s);
+}
+#else
 
 static void secp256k1_ecmult_const(secp256k1_gej *r, const secp256k1_ge *a, const secp256k1_scalar *q) {
     /* Combines Mike Hamburg's signed-digit comb (https://eprint.iacr.org/2012/309, Section 3.3)
@@ -183,6 +267,8 @@ static void secp256k1_ecmult_const(secp256k1_gej *r, const secp256k1_ge *a, cons
     secp256k1_scalar_clear(&v2);
 }
 
+/* The x-only variant relies on a = 0 (Dettman's effective-affine trick), and
+ * is only needed by ellswift, which is not built for a = -3 curves. */
 static int secp256k1_ecmult_const_xonly(secp256k1_fe *r, const secp256k1_fe *n, const secp256k1_fe *d, const secp256k1_scalar *q, int known_on_curve) {
     /* Effective-affine x-only scalar multiplication (generalization of Peter Dettman's
      * technique for a=0 short Weierstrass curves y^2 = x^3 + B).
@@ -253,5 +339,7 @@ static int secp256k1_ecmult_const_xonly(secp256k1_fe *r, const secp256k1_fe *n, 
     secp256k1_fe_clear(&i);
     return 1;
 }
+
+#endif /* !defined(BK_HAS_GLV) */
 
 #endif /* SECP256K1_ECMULT_CONST_IMPL_H */

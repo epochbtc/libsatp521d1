@@ -29,8 +29,15 @@ static const int CONFIGS[][2] = {
 static const int CONFIGS[][2] = {
     {22, 6}
 };
+#elif BK_CURVE == 521
+#  define BK_CURVE_STR "satp521d1"
+#  define BK_TABLE_NAME "satp521d1_ecmult_gen_prec_table"
+#  define BK_OUTFILE "src/precomputed_ecmult_gen_satp521d1.c"
+static const int CONFIGS[][2] = {
+    {22, 6}
+};
 #else
-#  error "precompute_ecmult_gen.c needs BK_CURVE 383 or 511"
+#  error "precompute_ecmult_gen.c needs BK_CURVE 383, 511 or 521"
 #endif
 
 static void print_fe_storage(FILE *fp, const secp256k1_fe_storage *f) {

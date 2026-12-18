@@ -29,15 +29,20 @@
 #else
 /* Window for the per-call tables of the non-generator point. With Co-Z table
  * generation (4M+2S per entry), window 6 pays off for bk511's 255-bit half
- * scalars; 5 remains optimal for bk383's 191-bit half scalars. */
-#  if BK_CURVE == 511
+ * scalars; 5 remains optimal for bk383's 191-bit half scalars. satp521d1 has
+ * no endomorphism, so its scalars are full 521-bit ones and window 6 is used. */
+#  if BK_CURVE == 511 || BK_CURVE == 521
 #    define WINDOW_A 6
 #  else
 #    define WINDOW_A 5
 #  endif
 #endif
 
+#if defined(BK_HAS_GLV)
 #define WNAF_BITS BK_SC_HALF_BITS
+#else
+#define WNAF_BITS BK_SC_BITS
+#endif
 #define WNAF_SIZE_BITS(bits, w) CEIL_DIV(bits, w)
 #define WNAF_SIZE(w) WNAF_SIZE_BITS(WNAF_BITS, w)
 
@@ -297,6 +302,7 @@ static int secp256k1_ecmult_wnaf_small(int8_t *wnaf, int len, const secp256k1_sc
     return last_set_bit + 1;
 }
 
+#if defined(BK_HAS_GLV)
 /* Fast wNAF for <= 128-bit unsigned magnitude d[0..1] (d[2] == 0) with sign in {+1, -1}. */
 static int bk_ecmult_wnaf_u192(int *wnaf, int len, const uint64_t d[3], int sign, int w) {
     uint64_t lo = d[0], hi = d[1];
@@ -507,6 +513,113 @@ static void secp256k1_ecmult_strauss_wnaf(const struct secp256k1_strauss_state *
     }
 }
 
+#else /* !defined(BK_HAS_GLV) */
+
+struct secp256k1_strauss_point_state {
+    int8_t wnaf_na[BK_WNAF_LEN];
+    int bits_na;
+};
+
+struct secp256k1_strauss_state {
+    /* aux holds the z-ratios of the odd-multiples tables. */
+    secp256k1_fe* aux;
+    secp256k1_ge* pre_a;
+    struct secp256k1_strauss_point_state* ps;
+};
+
+/* Strauss-wNAF without an endomorphism (a = -3 curves).
+ *
+ * Each point gets one wNAF of its full scalar (at most BITS + 1 digits after
+ * the negation in secp256k1_ecmult_wnaf_small). ng is split as
+ * ng_lo + ng_hi * 2^SPLIT_G, with precomputed tables for G and 2^SPLIT_G * G.
+ *
+ * The a = 0 code works on the isomorphic curve y^2 = x^3 + b*Z^6 given by the
+ * tables' common Z denominator, where its doubling formula is unchanged. With
+ * a = -3 the isomorphic curve has a' = -3*Z^4 and gej_double would be wrong
+ * there, so the tables are brought to true affine coordinates instead (one
+ * field inversion for all of them), and every doubling below runs on the real
+ * curve. */
+static void secp256k1_ecmult_strauss_wnaf(const struct secp256k1_strauss_state *state, secp256k1_gej *r, size_t num, const secp256k1_gej *a, const secp256k1_scalar *na, const secp256k1_scalar *ng) {
+    secp256k1_ge tmpa;
+    secp256k1_fe Z;
+    int wnaf_ng_lo[BK_WNAF_G_LEN];
+    int wnaf_ng_hi[BK_WNAF_G_LEN];
+    int bits_ng_lo = 0, bits_ng_hi = 0;
+    int i;
+    int bits = 0;
+    size_t np;
+    size_t no = 0;
+    const size_t ts = ECMULT_TABLE_SIZE(WINDOW_A);
+
+    secp256k1_fe_set_int(&Z, 1);
+    for (np = 0; np < num; ++np) {
+        secp256k1_gej tmp;
+        if (secp256k1_scalar_is_zero(&na[np]) || secp256k1_gej_is_infinity(&a[np])) {
+            continue;
+        }
+        state->ps[no].bits_na = secp256k1_ecmult_wnaf_small(state->ps[no].wnaf_na, BK_WNAF_LEN, &na[np], WINDOW_A);
+        VERIFY_CHECK(state->ps[no].bits_na <= BK_WNAF_LEN);
+        if (state->ps[no].bits_na > bits) {
+            bits = state->ps[no].bits_na;
+        }
+        /* Odd multiples of a[np], chained through one sequence of z-ratios so
+         * that ge_table_set_globalz brings all tables to the same Z. */
+        tmp = a[np];
+        if (no) {
+            secp256k1_gej_rescale(&tmp, &Z);
+        }
+        secp256k1_ecmult_odd_multiples_table(ts, state->pre_a + no * ts, state->aux + no * ts, &Z, &tmp);
+        if (no) secp256k1_fe_mul(state->aux + no * ts, state->aux + no * ts, &(a[np].z));
+        ++no;
+    }
+
+    if (no) {
+        /* All entries share the denominator Z: entry (x, y) is the point
+         * (x/Z^2, y/Z^3). Divide it out. */
+        secp256k1_fe zinv;
+        size_t j;
+        secp256k1_ge_table_set_globalz(ts * no, state->pre_a, state->aux);
+        secp256k1_fe_inv_var(&zinv, &Z);
+        for (j = 0; j < ts * no; j++) {
+            secp256k1_ge_set_ge_zinv(&state->pre_a[j], &state->pre_a[j], &zinv);
+            secp256k1_fe_normalize_weak(&state->pre_a[j].y);
+        }
+    }
+
+    if (ng) {
+        secp256k1_scalar ng_lo, ng_hi;
+        secp256k1_scalar_split_half(&ng_lo, &ng_hi, ng);
+        bits_ng_lo = secp256k1_ecmult_wnaf(wnaf_ng_lo, BK_WNAF_G_LEN, &ng_lo, WINDOW_G);
+        bits_ng_hi = secp256k1_ecmult_wnaf(wnaf_ng_hi, BK_WNAF_G_LEN, &ng_hi, WINDOW_G);
+        if (bits_ng_lo > bits) bits = bits_ng_lo;
+        if (bits_ng_hi > bits) bits = bits_ng_hi;
+    }
+
+    secp256k1_gej_set_infinity(r);
+
+    for (i = bits - 1; i >= 0; i--) {
+        int n;
+        if (!r->infinity) {
+            secp256k1_gej_double(r, r);
+        }
+        for (np = 0; np < no; ++np) {
+            if (i < state->ps[np].bits_na && (n = state->ps[np].wnaf_na[i])) {
+                secp256k1_ecmult_table_get_ge(&tmpa, state->pre_a + np * ts, n, WINDOW_A);
+                secp256k1_gej_add_ge_var(r, r, &tmpa, NULL);
+            }
+        }
+        if (i < bits_ng_lo && (n = wnaf_ng_lo[i])) {
+            secp256k1_ecmult_table_get_ge_storage(&tmpa, bk_pre_g, n, WINDOW_G);
+            secp256k1_gej_add_ge_var(r, r, &tmpa, NULL);
+        }
+        if (i < bits_ng_hi && (n = wnaf_ng_hi[i])) {
+            secp256k1_ecmult_table_get_ge_storage(&tmpa, bk_pre_g_split, n, WINDOW_G);
+            secp256k1_gej_add_ge_var(r, r, &tmpa, NULL);
+        }
+    }
+}
+#endif /* defined(BK_HAS_GLV) */
+
 static void secp256k1_ecmult(secp256k1_gej *r, const secp256k1_gej *a, const secp256k1_scalar *na, const secp256k1_scalar *ng) {
     secp256k1_fe aux[ECMULT_TABLE_SIZE(WINDOW_A)];
     secp256k1_ge pre_a[ECMULT_TABLE_SIZE(WINDOW_A)];
@@ -519,6 +632,7 @@ static void secp256k1_ecmult(secp256k1_gej *r, const secp256k1_gej *a, const sec
     secp256k1_ecmult_strauss_wnaf(&state, r, 1, a, na, ng);
 }
 
+#if defined(BK_HAS_GLV)
 /* 2D Eisenstein w=3 wNAF LUT: indexed by ((a & 7) << 3) | (b & 7).
  * Covers all 48 non-even residues mod 8 via 6 units {+1,-1,+w,-w,+w^2,-w^2}
  * times 8 orbit reps: {P, P-wP, 3P+w2P, 3P+wP, 3P, 3P-wP, 3P-w2P, 3P-2wP}.
@@ -1118,6 +1232,7 @@ static int bk_ecmult_verify_4d(
     return secp256k1_gej_is_infinity(&r);
 }
 #endif /* !defined(EXHAUSTIVE_TEST_ORDER) */
+#endif /* defined(BK_HAS_GLV) */
 
 static size_t secp256k1_strauss_scratch_size(size_t n_points) {
     static const size_t point_size = (sizeof(secp256k1_ge) + sizeof(secp256k1_fe)) * ECMULT_TABLE_SIZE(WINDOW_A) + sizeof(struct secp256k1_strauss_point_state) + sizeof(secp256k1_gej) + sizeof(secp256k1_scalar);
@@ -1386,6 +1501,9 @@ static size_t secp256k1_pippenger_bucket_window_inv(int bucket_window) {
     return 0;
 }
 
+#if defined(BK_HAS_GLV)
+/* Pippenger entries per input point: the point and its lambda multiple. */
+#define BK_PIPPENGER_ENTRIES_PER_POINT 2
 SECP256K1_INLINE static void secp256k1_ecmult_endo_split(secp256k1_scalar *s1, secp256k1_scalar *s2, secp256k1_ge *p1, secp256k1_ge *p2) {
     secp256k1_scalar tmp = *s1;
     secp256k1_scalar_split_lambda(s1, s2, &tmp);
@@ -1409,13 +1527,17 @@ SECP256K1_INLINE static void secp256k1_ecmult_endo_split(secp256k1_scalar *s1, s
     }
 #endif
 }
+#else
+/* No endomorphism: one Pippenger entry per input point, with its full scalar. */
+#define BK_PIPPENGER_ENTRIES_PER_POINT 1
+#endif
 
 /**
  * Returns the scratch size required for a given number of points (excluding
  * base point G) without considering alignment.
  */
 static size_t secp256k1_pippenger_scratch_size(size_t n_points, int bucket_window) {
-    size_t entries = 2 * n_points + 2;
+    size_t entries = BK_PIPPENGER_ENTRIES_PER_POINT * (n_points + 1);
     size_t entry_size = sizeof(secp256k1_ge) + sizeof(secp256k1_scalar) + sizeof(struct secp256k1_pippenger_point_state) + ((size_t)WNAF_SIZE(bucket_window + 1) + 1) * sizeof(int);
     return (sizeof(secp256k1_gej) << bucket_window) + sizeof(struct secp256k1_pippenger_state) + entries * entry_size;
 }
@@ -1425,7 +1547,7 @@ static int secp256k1_ecmult_pippenger_batch(const secp256k1_callback *error_call
     /* Use 2(n+1) with the endomorphism, when calculating batch
      * sizes. The reason for +1 is that we add the G scalar to the list of
      * other scalars. */
-    size_t entries = 2 * n_points + 2;
+    size_t entries = BK_PIPPENGER_ENTRIES_PER_POINT * (n_points + 1);
     secp256k1_ge *points;
     secp256k1_scalar *scalars;
     secp256k1_gej *buckets;
@@ -1463,8 +1585,10 @@ static int secp256k1_ecmult_pippenger_batch(const secp256k1_callback *error_call
         scalars[0] = *inp_g_sc;
         points[0] = secp256k1_ge_const_g;
         idx++;
+#if defined(BK_HAS_GLV)
         secp256k1_ecmult_endo_split(&scalars[0], &scalars[1], &points[0], &points[1]);
         idx++;
+#endif
     }
 
     while (point_idx < n_points) {
@@ -1473,8 +1597,10 @@ static int secp256k1_ecmult_pippenger_batch(const secp256k1_callback *error_call
             return 0;
         }
         idx++;
+#if defined(BK_HAS_GLV)
         secp256k1_ecmult_endo_split(&scalars[idx - 1], &scalars[idx], &points[idx - 1], &points[idx]);
         idx++;
+#endif
         point_idx++;
     }
 
@@ -1505,7 +1631,7 @@ static size_t secp256k1_pippenger_max_points(const secp256k1_callback *error_cal
         size_t space_overhead;
         size_t entry_size = sizeof(secp256k1_ge) + sizeof(secp256k1_scalar) + sizeof(struct secp256k1_pippenger_point_state) + ((size_t)WNAF_SIZE(bucket_window + 1) + 1) * sizeof(int);
 
-        entry_size = 2 * entry_size;
+        entry_size = BK_PIPPENGER_ENTRIES_PER_POINT * entry_size;
         space_overhead = (sizeof(secp256k1_gej) << bucket_window) + entry_size + sizeof(struct secp256k1_pippenger_state);
         if (space_overhead > max_alloc) {
             break;

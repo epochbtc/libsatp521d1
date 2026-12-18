@@ -205,10 +205,27 @@ static SECP256K1_INLINE void secp256k1_scalar_cmov(secp256k1_scalar *r, const se
 
 static void secp256k1_scalar_split_half(secp256k1_scalar *r1, secp256k1_scalar *r2, const secp256k1_scalar *k) {
     SECP256K1_SCALAR_VERIFY(k);
+#if defined(BK_HAS_GLV)
     *r1 = *k;
     *r2 = 0;
+#else
+    {
+        /* Non-trivial split r1 + r2 * 2^BK_SC_SPLIT_G == k (mod order), so the
+         * no-endomorphism Strauss code also uses its 2^SPLIT_G * G table. */
+        uint32_t t = 1;
+        int i;
+        for (i = 0; i < BK_SC_SPLIT_G; i++) {
+            t = (2 * t) % EXHAUSTIVE_TEST_ORDER;
+        }
+        *r2 = (*k + 3U) % EXHAUSTIVE_TEST_ORDER;
+        *r1 = (*k + (EXHAUSTIVE_TEST_ORDER - *r2) * t) % EXHAUSTIVE_TEST_ORDER;
+    }
+#endif
+    SECP256K1_SCALAR_VERIFY(r1);
+    SECP256K1_SCALAR_VERIFY(r2);
 }
 
+#if defined(BK_HAS_GLV)
 static void secp256k1_scalar_split_lambda(secp256k1_scalar * SECP256K1_RESTRICT r1, secp256k1_scalar * SECP256K1_RESTRICT r2, const secp256k1_scalar * SECP256K1_RESTRICT k) {
     SECP256K1_SCALAR_VERIFY(k);
     VERIFY_CHECK(r1 != k);
@@ -235,5 +252,6 @@ static void bk_scalar_split_g4(
     *sa = 1;
     *sb = 1;
 }
+#endif
 
 #endif /* SECP256K1_SCALAR_REPR_IMPL_H */
