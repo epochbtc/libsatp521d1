@@ -4,11 +4,11 @@
  * file COPYING or https://www.opensource.org/licenses/mit-license.php.*
  ***********************************************************************/
 
-/* The bk public API for one curve. Include after defining BK_CURVE (383 or
- * 511); bk383.c, bk511.c, test_verify.c, and ctime_tests.c include it. Every
- * internal function is static, and precomputed table objects use curve-prefixed
- * symbols with hidden visibility (SECP256K1_LOCAL_VAR) so bk383, bk511, and
- * upstream libsecp256k1 can be linked together. */
+/* The public API for one curve. Include after defining BK_CURVE (383, 511 or
+ * 521); bk383.c, bk511.c, satp521d1.c, test_verify.c, and ctime_tests.c include
+ * it. Every internal function is static, and precomputed table objects use
+ * curve-prefixed symbols with hidden visibility (SECP256K1_LOCAL_VAR) so bk383,
+ * bk511, satp521d1 and upstream libsecp256k1 can be linked together. */
 
 #ifndef BK_IMPL_H
 #define BK_IMPL_H
@@ -67,8 +67,32 @@
 #define BK_EC_COMPRESSED BK511_EC_COMPRESSED
 #define BK_EC_UNCOMPRESSED BK511_EC_UNCOMPRESSED
 #define BK_NAME "BK511"
+#elif BK_CURVE == 521
+#define SATP521D1_BUILD
+#include "../include/satp521d1.h"
+#include "../include/satp521d1_preallocated.h"
+#ifdef SATP521D1_NO_BUILD
+# error "satp521d1.h processed without SATP521D1_BUILD defined while building satp521d1.c"
+#endif
+#define BK_FN(x) satp521d1_##x
+#define BK_CONTEXT_STRUCT satp521d1_context_struct
+#define BK_CONTEXT satp521d1_context
+#define BK_PUBKEY satp521d1_pubkey
+#define BK_ECDSA_SIGNATURE satp521d1_ecdsa_signature
+#define BK_NONCE_FUNCTION satp521d1_nonce_function
+#define BK_SHA256_COMPRESSION_FUNCTION satp521d1_sha256_compression_function
+#define BK_FLAGS_TYPE_MASK SATP521D1_FLAGS_TYPE_MASK
+#define BK_FLAGS_TYPE_CONTEXT SATP521D1_FLAGS_TYPE_CONTEXT
+#define BK_FLAGS_TYPE_COMPRESSION SATP521D1_FLAGS_TYPE_COMPRESSION
+#define BK_FLAGS_BIT_CONTEXT_VERIFY SATP521D1_FLAGS_BIT_CONTEXT_VERIFY
+#define BK_FLAGS_BIT_CONTEXT_SIGN SATP521D1_FLAGS_BIT_CONTEXT_SIGN
+#define BK_FLAGS_BIT_CONTEXT_DECLASSIFY SATP521D1_FLAGS_BIT_CONTEXT_DECLASSIFY
+#define BK_FLAGS_BIT_COMPRESSION SATP521D1_FLAGS_BIT_COMPRESSION
+#define BK_EC_COMPRESSED SATP521D1_EC_COMPRESSED
+#define BK_EC_UNCOMPRESSED SATP521D1_EC_UNCOMPRESSED
+#define BK_NAME "SATP521D1"
 #else
-#error "bk_impl.h needs BK_CURVE 383 or 511"
+#error "bk_impl.h needs BK_CURVE 383, 511 or 521"
 #endif
 
 #include <string.h>
@@ -97,17 +121,55 @@
 
 #define BK_L BK_FE_BYTES
 
+/* Mask for byte 0 of a BK_L-byte big-endian hash output that keeps the low
+ * BK_SC_BITS bits (hash_to_scalar): 0x7f for bk383/bk511, 0x01 for satp521d1. */
+#define BK_TOP_BYTE_MASK ((unsigned char)(0xff >> BK_SPARE_BITS))
+
+#if defined(BK_HASH_SHA512)
+/* satp521d1: SHA-512 for tagged hashes, hash_wide, RFC 6979 and ECDH. The
+ * SHA-256 context (secp256k1_hash_ctx) still drives ecmult_gen blinding. */
+#include "hash512_impl.h"
+#define BK_HASH_BYTES 64
+typedef bk_rfc6979_hmac_sha512 bk_rfc6979;
+#define bk_rfc6979_initialize(hash_ctx, rng, key, keylen) ((void)(hash_ctx), bk_rfc6979_hmac_sha512_initialize(rng, key, keylen))
+#define bk_rfc6979_generate(hash_ctx, rng, out, outlen) ((void)(hash_ctx), bk_rfc6979_hmac_sha512_generate(rng, out, outlen))
+#define bk_rfc6979_finalize(rng) bk_rfc6979_hmac_sha512_finalize(rng)
+#define bk_rfc6979_clear(rng) bk_rfc6979_hmac_sha512_clear(rng)
+#else
+#define BK_HASH_BYTES 32
+typedef secp256k1_rfc6979_hmac_sha256 bk_rfc6979;
+#define bk_rfc6979_initialize(hash_ctx, rng, key, keylen) secp256k1_rfc6979_hmac_sha256_initialize(hash_ctx, rng, key, keylen)
+#define bk_rfc6979_generate(hash_ctx, rng, out, outlen) secp256k1_rfc6979_hmac_sha256_generate(hash_ctx, rng, out, outlen)
+#define bk_rfc6979_finalize(rng) secp256k1_rfc6979_hmac_sha256_finalize(rng)
+#define bk_rfc6979_clear(rng) secp256k1_rfc6979_hmac_sha256_clear(rng)
+#endif
+
 /* SEC1 section 4.1.3 / FIPS 186 / RFC 6979 section 2.3.2 bits2int for
- * qlen = 8*BK_L - 1: take the leftmost (8*BK_L - 1) bits of an 8*BK_L-bit
- * big-endian input (logical right-shift by 1 bit). Constant-time; works
- * in-place. */
+ * qlen = BK_SC_BITS on an 8*BK_L-bit big-endian input: take the leftmost
+ * qlen bits (logical right shift by 8*BK_L - qlen = BK_SPARE_BITS bits: 1 for
+ * bk383/bk511, 7 for satp521d1). Constant-time; works in-place. */
 static void bk_bits2int_bytes(unsigned char *out, const unsigned char *in) {
     size_t i;
-    STATIC_ASSERT(BK_SC_BITS == 8 * BK_L - 1);
+    STATIC_ASSERT(BK_SC_BITS == 8 * BK_L - BK_SPARE_BITS && BK_SPARE_BITS >= 1 && BK_SPARE_BITS <= 7);
     for (i = BK_L - 1; i > 0; i--) {
-        out[i] = (unsigned char)((in[i] >> 1) | (in[i - 1] << 7));
+        out[i] = (unsigned char)((in[i] >> BK_SPARE_BITS) | (in[i - 1] << (8 - BK_SPARE_BITS)));
     }
-    out[0] = (unsigned char)(in[0] >> 1);
+    out[0] = (unsigned char)(in[0] >> BK_SPARE_BITS);
+}
+
+/* bits2int of the BK_ECDSA_MSG_BYTES-byte ECDSA message, as BK_L big-endian
+ * bytes. bk383/bk511 take L-byte messages (shifted right by one bit); the
+ * 64-byte satp521d1 message is shorter than qlen = 521 bits, so it is used as
+ * is (RFC 6979 2.3.2: no truncation when blen <= qlen). */
+static void bk_ecdsa_msg_bits2int(unsigned char *out, const unsigned char *msg) {
+#if 8 * BK_ECDSA_MSG_BYTES > BK_SC_BITS
+    STATIC_ASSERT(BK_ECDSA_MSG_BYTES == BK_L);
+    bk_bits2int_bytes(out, msg);
+#else
+    STATIC_ASSERT(BK_ECDSA_MSG_BYTES < BK_L);
+    memset(out, 0, BK_L - BK_ECDSA_MSG_BYTES);
+    memcpy(out + BK_L - BK_ECDSA_MSG_BYTES, msg, BK_ECDSA_MSG_BYTES);
+#endif
 }
 
 #define ARG_CHECK(cond) do { \
@@ -150,8 +212,31 @@ static int secp256k1_context_is_proper(const BK_CONTEXT *ctx) {
     return secp256k1_ecmult_gen_context_is_built(&ctx->ecmult_gen_ctx);
 }
 
+#if defined(BK_HASH_SHA512)
+/* SHA-512 known answer (FIPS 180-4 example "abc"), fed in two writes. */
+static int bk_selftest_sha512(void) {
+    static const unsigned char want[64] = {
+        0xdd, 0xaf, 0x35, 0xa1, 0x93, 0x61, 0x7a, 0xba, 0xcc, 0x41, 0x73, 0x49, 0xae, 0x20, 0x41, 0x31,
+        0x12, 0xe6, 0xfa, 0x4e, 0x89, 0xa9, 0x7e, 0xa2, 0x0a, 0x9e, 0xee, 0xe6, 0x4b, 0x55, 0xd3, 0x9a,
+        0x21, 0x92, 0x99, 0x2a, 0x27, 0x4f, 0xc1, 0xa8, 0x36, 0xba, 0x3c, 0x23, 0xa3, 0xfe, 0xeb, 0xbd,
+        0x45, 0x4d, 0x44, 0x23, 0x64, 0x3c, 0xe8, 0x0e, 0x2a, 0x9a, 0xc9, 0x4f, 0xa5, 0x4c, 0xa4, 0x9f
+    };
+    unsigned char out[64];
+    bk_sha512 sha;
+    bk_sha512_initialize(&sha);
+    bk_sha512_write(&sha, (const unsigned char *)"a", 1);
+    bk_sha512_write(&sha, (const unsigned char *)"bc", 2);
+    bk_sha512_finalize(&sha, out);
+    return memcmp(out, want, sizeof(out)) == 0;
+}
+#else
+static int bk_selftest_sha512(void) {
+    return 1;
+}
+#endif
+
 void BK_FN(selftest)(void) {
-    if (!secp256k1_selftest_passes()) {
+    if (!secp256k1_selftest_passes() || !bk_selftest_sha512()) {
         secp256k1_callback_call(&default_error_callback, "self test failed");
     }
 }
@@ -530,7 +615,7 @@ int BK_FN(ecdsa_verify)(const BK_CONTEXT *ctx, const BK_ECDSA_SIGNATURE *sig, co
     ARG_CHECK(sig != NULL);
     ARG_CHECK(pubkey != NULL);
 
-    bk_bits2int_bytes(m_trunc, msghash);
+    bk_ecdsa_msg_bits2int(m_trunc, msghash);
     secp256k1_scalar_set_bytes(&m, m_trunc, NULL);
     secp256k1_ecdsa_signature_load(ctx, &r, &s, sig);
     return (!secp256k1_scalar_is_high(&s) &&
@@ -546,12 +631,12 @@ static SECP256K1_INLINE void buffer_append(unsigned char *buf, unsigned int *off
 static int nonce_function_rfc6979_impl(const secp256k1_hash_ctx *hash_ctx, unsigned char *nonce, const unsigned char *msg, const unsigned char *key, const unsigned char *algo16, void *data, unsigned int counter) {
     unsigned char keydata[2 * BK_L + 48];
     unsigned int offset = 0;
-    secp256k1_rfc6979_hmac_sha256 rng;
+    bk_rfc6979 rng;
     unsigned int i;
     secp256k1_scalar msg_scalar;
     unsigned char msgmod[BK_L];
     /* RFC 6979 section 2.3.4 bits2octets(h1) = int2octets(bits2int(h1) mod n). */
-    bk_bits2int_bytes(msgmod, msg);
+    bk_ecdsa_msg_bits2int(msgmod, msg);
     secp256k1_scalar_set_bytes(&msg_scalar, msgmod, NULL);
     secp256k1_scalar_get_bytes(msgmod, &msg_scalar);
     /* We feed a byte array to the PRNG as input, consisting of:
@@ -570,23 +655,26 @@ static int nonce_function_rfc6979_impl(const secp256k1_hash_ctx *hash_ctx, unsig
     if (algo16 != NULL) {
         buffer_append(keydata, &offset, algo16, 16);
     }
-    secp256k1_rfc6979_hmac_sha256_initialize(hash_ctx, &rng, keydata, offset);
+    bk_rfc6979_initialize(hash_ctx, &rng, keydata, offset);
     for (i = 0; ; i++) {
-        secp256k1_rfc6979_hmac_sha256_generate(hash_ctx, &rng, nonce, BK_L);
-        /* RFC 6979 section 3.2.h bits2int(T): take leftmost BK_SC_BITS bits so
-         * the candidate nonce is uniform in [0, 2^BK_SC_BITS - 1], giving an
-         * overflow probability below 2^-190 (bk383) / 2^-255 (bk511). */
+        /* RFC 6979 section 3.2.h: T is the leftmost BK_L bytes of
+         * V_1 || V_2 || ... (two HMAC outputs for every curve: 2 x 32 bytes
+         * for bk383/bk511, 2 x 64 bytes for satp521d1), and bits2int(T) takes
+         * its leftmost BK_SC_BITS bits, so the candidate nonce is uniform in
+         * [0, 2^BK_SC_BITS - 1]: overflow probability below 2^-190 (bk383),
+         * 2^-255 (bk511), 2^-260 (satp521d1). */
+        bk_rfc6979_generate(hash_ctx, &rng, nonce, BK_L);
         bk_bits2int_bytes(nonce, nonce);
         if (i == counter) {
             break;
         }
     }
-    secp256k1_rfc6979_hmac_sha256_finalize(&rng);
+    bk_rfc6979_finalize(&rng);
 
     secp256k1_memclear_explicit(keydata, sizeof(keydata));
     secp256k1_memclear_explicit(msgmod, sizeof(msgmod));
     secp256k1_scalar_clear(&msg_scalar);
-    secp256k1_rfc6979_hmac_sha256_clear(&rng);
+    bk_rfc6979_clear(&rng);
     return 1;
 }
 
@@ -637,7 +725,7 @@ static int secp256k1_ecdsa_sign_inner(const BK_CONTEXT *ctx, secp256k1_scalar *r
     /* Fail if the secret key is invalid. */
     is_sec_valid = secp256k1_scalar_set_bytes_seckey(&sec, seckey);
     secp256k1_scalar_cmov(&sec, &secp256k1_scalar_one, !is_sec_valid);
-    bk_bits2int_bytes(m_trunc, msg_bytes);
+    bk_ecdsa_msg_bits2int(m_trunc, msg_bytes);
     secp256k1_scalar_set_bytes(&msg, m_trunc, NULL);
     secp256k1_memclear_explicit(m_trunc, sizeof(m_trunc));
     while (1) {
@@ -908,6 +996,79 @@ int BK_FN(ec_pubkey_combine)(const BK_CONTEXT *ctx, BK_PUBKEY *out, const BK_PUB
     return 1;
 }
 
+#if defined(BK_HASH_SHA512)
+int BK_FN(tagged_sha512)(const BK_CONTEXT *ctx, unsigned char *hash64, const unsigned char *tag, size_t taglen, const unsigned char *msg, size_t msglen) {
+    bk_sha512 sha;
+    VERIFY_CHECK(ctx != NULL);
+    ARG_CHECK(hash64 != NULL);
+    ARG_CHECK(tag != NULL);
+    ARG_CHECK(msg != NULL);
+
+    bk_sha512_initialize_tagged(&sha, tag, taglen);
+    bk_sha512_write(&sha, msg, msglen);
+    bk_sha512_finalize(&sha, hash64);
+    bk_sha512_clear(&sha);
+    return 1;
+}
+
+/* ---- hash_wide over SHA-512 (bip-bk-schnorr, generalised) ---------------- */
+
+/* Initialize SHA-512 with the tagged-hash prefix for (tag || "/" || digit). */
+static void bk_sha512_init_tagged_piece(bk_sha512 *sha, const unsigned char *tag, size_t taglen, unsigned char digit) {
+    unsigned char taghash[64];
+    unsigned char suffix[2];
+
+    suffix[0] = '/';
+    suffix[1] = digit;
+    bk_sha512_initialize(sha);
+    bk_sha512_write(sha, tag, taglen);
+    bk_sha512_write(sha, suffix, sizeof(suffix));
+    bk_sha512_finalize(sha, taghash);
+
+    bk_sha512_initialize(sha);
+    bk_sha512_write(sha, taghash, sizeof(taghash));
+    bk_sha512_write(sha, taghash, sizeof(taghash));
+    secp256k1_memclear_explicit(taghash, sizeof(taghash));
+}
+
+/* out (BK_L = 66 bytes) = (H(tag "/0", msg) || H(tag "/1", msg))[0..BK_L-1],
+ * H the SHA-512 tagged hash, msg the concatenation of n pieces. Two pieces
+ * give 128 bytes, of which the first 66 are used, so every bit of the output
+ * comes from a full hash output (no truncated single SHA-512, see the nonce
+ * width note in bk/doc/satp521d1.md). */
+static void bk_hash_wide(
+    const secp256k1_hash_ctx *hash_ctx,
+    unsigned char *out,
+    const unsigned char *tag,
+    size_t taglen,
+    const unsigned char *const *piece,
+    const size_t *piecelen,
+    size_t n
+) {
+    bk_sha512 sha;
+    unsigned char h1[64];
+    size_t i;
+
+    STATIC_ASSERT(BK_L > 64 && BK_L <= 128);
+    (void)hash_ctx;
+
+    bk_sha512_init_tagged_piece(&sha, tag, taglen, '0');
+    for (i = 0; i < n; i++) {
+        bk_sha512_write(&sha, piece[i], piecelen[i]);
+    }
+    bk_sha512_finalize(&sha, out);
+
+    bk_sha512_init_tagged_piece(&sha, tag, taglen, '1');
+    for (i = 0; i < n; i++) {
+        bk_sha512_write(&sha, piece[i], piecelen[i]);
+    }
+    bk_sha512_finalize(&sha, h1);
+    memcpy(out + 64, h1, BK_L - 64);
+
+    bk_sha512_clear(&sha);
+    secp256k1_memclear_explicit(h1, sizeof(h1));
+}
+#else
 int BK_FN(tagged_sha256)(const BK_CONTEXT *ctx, unsigned char *hash32, const unsigned char *tag, size_t taglen, const unsigned char *msg, size_t msglen) {
     secp256k1_sha256 sha;
     VERIFY_CHECK(ctx != NULL);
@@ -1015,6 +1176,7 @@ static void bk_hash_wide(
     secp256k1_sha256_clear(&sha);
     secp256k1_memclear_explicit(h1, sizeof(h1));
 }
+#endif /* defined(BK_HASH_SHA512) */
 
 #ifdef ENABLE_MODULE_ECDH
 # include "modules/ecdh/main_impl.h"
@@ -1037,6 +1199,9 @@ static void bk_hash_wide(
 #endif
 
 #ifdef ENABLE_MODULE_ELLSWIFT
+# if !defined(BK_HAS_GLV)
+#  error "The ellswift module needs a = 0 (it is not built for satp521d1)"
+# endif
 # include "modules/ellswift/main_impl.h"
 #endif
 

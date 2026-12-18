@@ -18,39 +18,61 @@ static const unsigned char bk_musig_keyaggcoef_tag[] = BK_NAME "/KeyAgg coeffici
  * - 4-byte magic set during initialization to detect uninitialized objects
  * - 2*BK_L-byte aggregate (and potentially tweaked) public key
  * - 2*BK_L-byte "second" public key (set to infinity if not present)
- * - 32-byte hash of all public keys
+ * - BK_HASH_BYTES-byte hash of all public keys (32: SHA-256, 64: SHA-512)
  * - BK_L-byte accumulated EC tweak
  */
 /* Requires that cache_i->pk is not infinity. */
 static void bk_keyagg_cache_save(BK_MUSIG_KEYAGG_CACHE *cache, const bk_keyagg_cache_internal *cache_i) {
     unsigned char *ptr = cache->data;
-    STATIC_ASSERT(sizeof(cache->data) == 4 + 2 * BK_L + 2 * BK_L + 32 + BK_L);
+    STATIC_ASSERT(sizeof(cache->data) == 4 + 2 * BK_L + 2 * BK_L + BK_HASH_BYTES + BK_L);
     memcpy(ptr, bk_musig_keyagg_cache_magic, 4);
     ptr += 4;
     secp256k1_ge_to_bytes(ptr, &cache_i->pk);
     ptr += 2 * BK_L;
     secp256k1_ge_to_bytes_ext(ptr, &cache_i->second_pk);
     ptr += 2 * BK_L;
-    memcpy(ptr, cache_i->pks_hash, 32);
-    ptr += 32;
+    memcpy(ptr, cache_i->pks_hash, BK_HASH_BYTES);
+    ptr += BK_HASH_BYTES;
     secp256k1_scalar_get_bytes(ptr, &cache_i->tweak);
 }
 
 static int bk_keyagg_cache_load(const BK_CONTEXT *ctx, bk_keyagg_cache_internal *cache_i, const BK_MUSIG_KEYAGG_CACHE *cache) {
     const unsigned char *ptr = cache->data;
-    STATIC_ASSERT(sizeof(cache->data) == 4 + 2 * BK_L + 2 * BK_L + 32 + BK_L);
+    STATIC_ASSERT(sizeof(cache->data) == 4 + 2 * BK_L + 2 * BK_L + BK_HASH_BYTES + BK_L);
     ARG_CHECK(memcmp(ptr, bk_musig_keyagg_cache_magic, 4) == 0);
     ptr += 4;
     secp256k1_ge_from_bytes(&cache_i->pk, ptr);
     ptr += 2 * BK_L;
     secp256k1_ge_from_bytes_ext(&cache_i->second_pk, ptr);
     ptr += 2 * BK_L;
-    memcpy(cache_i->pks_hash, ptr, 32);
-    ptr += 32;
+    memcpy(cache_i->pks_hash, ptr, BK_HASH_BYTES);
+    ptr += BK_HASH_BYTES;
     secp256k1_scalar_set_bytes(&cache_i->tweak, ptr, NULL);
     return 1;
 }
 
+#if defined(BK_HASH_SHA512)
+/* Computes pks_hash = tagged_sha512(BK_NAME "/KeyAgg list", pk[0] || ... || pk[np-1]) (64 bytes) */
+static int bk_musig_compute_pks_hash(const BK_CONTEXT *ctx, unsigned char *pks_hash, const BK_PUBKEY * const *pks, size_t np) {
+    bk_sha512 sha;
+    size_t i;
+
+    bk_sha512_initialize_tagged(&sha, bk_musig_keyagglist_tag, sizeof(bk_musig_keyagglist_tag) - 1);
+    for (i = 0; i < np; i++) {
+        unsigned char ser[BK_L];
+        size_t ser_len = sizeof(ser);
+        if (!BK_FN(ec_pubkey_serialize)(ctx, ser, &ser_len, pks[i], BK_EC_COMPRESSED)) {
+            bk_sha512_clear(&sha);
+            return 0;
+        }
+        VERIFY_CHECK(ser_len == sizeof(ser));
+        bk_sha512_write(&sha, ser, sizeof(ser));
+    }
+    bk_sha512_finalize(&sha, pks_hash);
+    bk_sha512_clear(&sha);
+    return 1;
+}
+#else
 /* Computes pks_hash = tagged_sha256(BK_NAME "/KeyAgg list", pk[0] || ... || pk[np-1]) */
 static int bk_musig_compute_pks_hash(const BK_CONTEXT *ctx, unsigned char *pks_hash, const BK_PUBKEY * const *pks, size_t np) {
     const secp256k1_hash_ctx *hash_ctx = secp256k1_get_hash_context(ctx);
@@ -72,6 +94,7 @@ static int bk_musig_compute_pks_hash(const BK_CONTEXT *ctx, unsigned char *pks_h
     secp256k1_sha256_clear(&sha);
     return 1;
 }
+#endif
 
 /* Compute KeyAgg coefficient which is constant 1 for the second pubkey and
  * otherwise hash_to_scalar(BK_NAME "/KeyAgg coefficient", pks_hash || ser(pk)).
@@ -89,13 +112,13 @@ static void bk_musig_keyaggcoef_internal(const secp256k1_hash_ctx *hash_ctx, sec
         const unsigned char *piece[2];
         size_t len[2];
 
-        STATIC_ASSERT(BK_SC_BITS == 8 * BK_L - 1);
+        STATIC_ASSERT(BK_SC_BITS == 8 * BK_L - BK_SPARE_BITS);
         secp256k1_eckey_pubkey_serialize_compressed(pk, pk_ser);
-        piece[0] = pks_hash; len[0] = 32;
+        piece[0] = pks_hash; len[0] = BK_HASH_BYTES;
         piece[1] = pk_ser;   len[1] = BK_L;
         bk_hash_wide(hash_ctx, buf, bk_musig_keyaggcoef_tag, sizeof(bk_musig_keyaggcoef_tag) - 1,
                      piece, len, 2);
-        buf[0] &= 0x7f;
+        buf[0] &= BK_TOP_BYTE_MASK;
         secp256k1_scalar_set_bytes(r, buf, NULL);
     }
 }
@@ -107,7 +130,7 @@ static void bk_musig_keyaggcoef(const secp256k1_hash_ctx *hash_ctx, secp256k1_sc
 typedef struct {
     const BK_CONTEXT *ctx;
     /* pks_hash is the hash of the public keys */
-    unsigned char pks_hash[32];
+    unsigned char pks_hash[BK_HASH_BYTES];
     const BK_PUBKEY * const *pks;
     secp256k1_ge second_pk;
 } bk_musig_pubkey_agg_ecmult_data;

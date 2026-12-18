@@ -34,8 +34,18 @@
 #define BK_MUSIG_PARTIAL_SIG bk511_musig_partial_sig
 #define BK_MUSIG_MAGIC_PREFIX_0 0xb5
 #define BK_MUSIG_MAGIC_PREFIX_1 0x11
+#elif BK_CURVE == 521
+#include "../../../include/satp521d1_musig.h"
+#define BK_MUSIG_KEYAGG_CACHE satp521d1_musig_keyagg_cache
+#define BK_MUSIG_SECNONCE satp521d1_musig_secnonce
+#define BK_MUSIG_PUBNONCE satp521d1_musig_pubnonce
+#define BK_MUSIG_AGGNONCE satp521d1_musig_aggnonce
+#define BK_MUSIG_SESSION satp521d1_musig_session
+#define BK_MUSIG_PARTIAL_SIG satp521d1_musig_partial_sig
+#define BK_MUSIG_MAGIC_PREFIX_0 0x52
+#define BK_MUSIG_MAGIC_PREFIX_1 0x1d
 #else
-#error "musig requires BK_CURVE 383 or 511"
+#error "musig requires BK_CURVE 383, 511 or 521"
 #endif
 
 #include "keyagg_impl.h"

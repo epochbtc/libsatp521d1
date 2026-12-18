@@ -22,8 +22,13 @@
 #define BK_NONCE_FUNCTION_HARDENED bk511_nonce_function_hardened
 #define BK_SCHNORRSIG_EXTRAPARAMS bk511_schnorrsig_extraparams
 #define BK_SCHNORRSIG_EXTRAPARAMS_MAGIC_INIT BK511_SCHNORRSIG_EXTRAPARAMS_MAGIC
+#elif BK_CURVE == 521
+#include "../../../include/satp521d1_schnorrsig.h"
+#define BK_NONCE_FUNCTION_HARDENED satp521d1_nonce_function_hardened
+#define BK_SCHNORRSIG_EXTRAPARAMS satp521d1_schnorrsig_extraparams
+#define BK_SCHNORRSIG_EXTRAPARAMS_MAGIC_INIT SATP521D1_SCHNORRSIG_EXTRAPARAMS_MAGIC
 #else
-#error "schnorrsig requires BK_CURVE 383 or 511"
+#error "schnorrsig requires BK_CURVE 383, 511 or 521"
 #endif
 
 static const unsigned char bkschnorr_aux_tag[] = BK_NAME "/aux";
@@ -50,6 +55,9 @@ static const uint32_t bkschnorr_challenge_mid1[8] = {
     0x7c873f03ul, 0x87d472abul, 0x55d51530ul, 0x60efdbd8ul,
     0x664b7369ul, 0xf48346fcul, 0x18459c72ul, 0xd0c0b70ful
 };
+#else
+/* SHA-512 curves: the challenge goes through bk_hash_wide with this tag. */
+static const unsigned char bkschnorr_challenge_tag[] = BK_NAME "/challenge";
 #endif
 
 static int nonce_function_bkschnorr_impl(
@@ -72,7 +80,7 @@ static int nonce_function_bkschnorr_impl(
     size_t len[3];
     size_t i;
 
-    STATIC_ASSERT(BK_SC_BITS == 8 * BK_L - 1);
+    STATIC_ASSERT(BK_SC_BITS == 8 * BK_L - BK_SPARE_BITS);
 
     if (nonce == NULL || key == NULL || pk == NULL) {
         return 0;
@@ -94,10 +102,14 @@ static int nonce_function_bkschnorr_impl(
     piece[1] = pk;         len[1] = BK_L;
     piece[2] = msg;        len[2] = msglen;
     bk_hash_wide(hash_ctx, nonce, algo, algolen, piece, len, msglen ? 3 : 2);
-    /* Clear top bit to match bip-bk-schnorr hash_to_scalar (8*BK_L - 1 bits).
-     * Both curve orders satisfy 2^(8*BK_L - 1) - n < 2^193 (bk383) / 2^256 (bk511),
-     * so reducing mod n has statistical bias < 2^-190 / < 2^-254 (far below 2^-128). */
-    nonce[0] &= 0x7f;
+    /* Mask to BK_SC_BITS bits to match bip-bk-schnorr hash_to_scalar (the top
+     * bit for bk383/bk511, the top seven for satp521d1). The curve orders
+     * satisfy 2^BK_SC_BITS - n < 2^193 (bk383) / 2^256 (bk511) / 2^260
+     * (satp521d1), so reducing mod n has statistical bias < 2^-190 / < 2^-254
+     * / < 2^-260. All BK_SC_BITS bits come from full hash outputs (two
+     * SHA-512 outputs for satp521d1), never from a hash shorter than the
+     * scalar. */
+    nonce[0] &= BK_TOP_BYTE_MASK;
 
     secp256k1_memclear_explicit(mask, sizeof(mask));
     secp256k1_memclear_explicit(masked_key, sizeof(masked_key));
@@ -123,8 +135,8 @@ static int nonce_function_bkschnorr(
 const BK_NONCE_FUNCTION_HARDENED BK_FN(nonce_function_bkschnorr) = nonce_function_bkschnorr;
 
 /* hash_to_scalar("challenge", r || pk || msg): first L bytes of paired BIP340
- * tagged hashes (BK_NAME "/challenge/0" and "/1"), masked to BK_SC_BITS =
- * 8*BK_L - 1 bits, reduced mod n. */
+ * tagged hashes (BK_NAME "/challenge/0" and "/1"), masked to BK_SC_BITS bits,
+ * reduced mod n. */
 static void bk_schnorrsig_challenge(
     const secp256k1_hash_ctx *hash_ctx,
     secp256k1_scalar *e,
@@ -137,13 +149,18 @@ static void bk_schnorrsig_challenge(
     size_t len[3];
     unsigned char buf[BK_L];
 
-    STATIC_ASSERT(BK_SC_BITS == 8 * BK_L - 1);
+    STATIC_ASSERT(BK_SC_BITS == 8 * BK_L - BK_SPARE_BITS);
     piece[0] = r;   len[0] = BK_L;
     piece[1] = pk;  len[1] = BK_L;
     piece[2] = msg; len[2] = msglen;
+#if defined(BK_HASH_SHA512)
+    bk_hash_wide(hash_ctx, buf, bkschnorr_challenge_tag, sizeof(bkschnorr_challenge_tag) - 1,
+                 piece, len, msglen ? 3 : 2);
+#else
     bk_hash_wide_midstate(hash_ctx, buf, bkschnorr_challenge_mid0, bkschnorr_challenge_mid1,
                           piece, len, msglen ? 3 : 2);
-    buf[0] &= 0x7f;
+#endif
+    buf[0] &= BK_TOP_BYTE_MASK;
     secp256k1_scalar_set_bytes(e, buf, NULL);
 }
 
@@ -268,7 +285,8 @@ int BK_FN(schnorrsig_sign_custom)(
     return bk_schnorrsig_sign_internal(ctx, sig, msg, msglen, keypair, noncefp, ndata);
 }
 
-/* Cold fallback for e == 0 or rare oversized HGCD quotient: standard 2D ecmult. */
+/* Cold fallback for e == 0 or rare oversized HGCD quotient: standard 2D ecmult.
+ * The only path for curves without an endomorphism. */
 static BK_NOINLINE int bk_schnorr_verify_2d(
     const secp256k1_ge *rge,
     const secp256k1_ge *pk,
@@ -325,7 +343,7 @@ int BK_FN(schnorrsig_verify)(
 
     bk_schnorrsig_challenge(secp256k1_get_hash_context(ctx), &e, sig, pk_enc, msg, msglen);
 
-#ifndef EXHAUSTIVE_TEST_ORDER
+#if !defined(EXHAUSTIVE_TEST_ORDER) && defined(BK_HAS_GLV)
     /* Fast path: 4D Eisenstein-Antipa-GLV verification.
      * R == s*G - e*P  <=>  v*R + u*P + (-v*s)*G == O  for v != 0 (mod n), u = v*e. */
     {

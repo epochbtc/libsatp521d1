@@ -332,7 +332,7 @@ static void bk_nonce_function_musig(
     size_t j;
     unsigned char i;
 
-    STATIC_ASSERT(BK_SC_BITS == 8 * BK_L - 1);
+    STATIC_ASSERT(BK_SC_BITS == 8 * BK_L - BK_SPARE_BITS);
 
     if (seckey != NULL) {
         const unsigned char *r_piece = session_secrand;
@@ -368,7 +368,7 @@ static void bk_nonce_function_musig(
         input[offset - 1] = i;
         bk_hash_wide(hash_ctx, buf, bk_musig_nonce_tag, sizeof(bk_musig_nonce_tag) - 1,
                      &in_ptr, &offset, 1);
-        buf[0] &= 0x7f;
+        buf[0] &= BK_TOP_BYTE_MASK;
         secp256k1_scalar_set_bytes(&k[i], buf, NULL);
     }
 
@@ -588,7 +588,7 @@ static void bk_musig_compute_noncecoef(
     const unsigned char *piece[4];
     size_t len[4];
 
-    STATIC_ASSERT(BK_SC_BITS == 8 * BK_L - 1);
+    STATIC_ASSERT(BK_SC_BITS == 8 * BK_L - BK_SPARE_BITS);
     bk_musig_ge_serialize_ext(aggnonce_ser[0], &aggnonce[0]);
     bk_musig_ge_serialize_ext(aggnonce_ser[1], &aggnonce[1]);
     piece[0] = aggnonce_ser[0]; len[0] = BK_L;
@@ -597,7 +597,7 @@ static void bk_musig_compute_noncecoef(
     piece[3] = msg32;           len[3] = 32;
     bk_hash_wide(hash_ctx, noncehash, bk_musig_noncecoef_tag, sizeof(bk_musig_noncecoef_tag) - 1,
                  piece, len, 4);
-    noncehash[0] &= 0x7f;
+    noncehash[0] &= BK_TOP_BYTE_MASK;
     secp256k1_scalar_set_bytes(b, noncehash, NULL);
 }
 

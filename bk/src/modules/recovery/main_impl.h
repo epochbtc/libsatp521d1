@@ -14,8 +14,11 @@
 #elif BK_CURVE == 511
 #include "../../../include/bk511_recovery.h"
 #define BK_ECDSA_RECOVERABLE_SIGNATURE bk511_ecdsa_recoverable_signature
+#elif BK_CURVE == 521
+#include "../../../include/satp521d1_recovery.h"
+#define BK_ECDSA_RECOVERABLE_SIGNATURE satp521d1_ecdsa_recoverable_signature
 #else
-#error "recovery requires BK_CURVE 383 or 511"
+#error "recovery requires BK_CURVE 383, 511 or 521"
 #endif
 
 static void secp256k1_ecdsa_recoverable_signature_load(
@@ -191,7 +194,7 @@ int BK_FN(ecdsa_recover)(
 
     secp256k1_ecdsa_recoverable_signature_load(ctx, &r, &s, &recid, signature);
     ARG_CHECK(recid >= 0 && recid < 4);
-    bk_bits2int_bytes(m_trunc, msghash);
+    bk_ecdsa_msg_bits2int(m_trunc, msghash);
     secp256k1_scalar_set_bytes(&m, m_trunc, NULL);
     if (secp256k1_ecdsa_sig_recover(&r, &s, &q, &m, recid)) {
         secp256k1_pubkey_save(pubkey, &q);

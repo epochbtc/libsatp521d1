@@ -14,8 +14,21 @@
 #elif BK_CURVE == 511
 #include "../../../include/bk511_ecdh.h"
 #define BK_ECDH_HASH_FUNCTION bk511_ecdh_hash_function
+#elif BK_CURVE == 521
+#include "../../../include/satp521d1_ecdh.h"
+#define BK_ECDH_HASH_FUNCTION satp521d1_ecdh_hash_function
 #else
-#error "ecdh requires BK_CURVE 383 or 511"
+#error "ecdh requires BK_CURVE 383, 511 or 521"
+#endif
+
+#if defined(BK_HASH_SHA512)
+/* SHA-512 of the compressed point (64-byte output). The public name follows
+ * the hash. The internal names keep "sha256" so the code below is shared. */
+#define ecdh_hash_function_sha256_impl ecdh_hash_function_sha512_impl
+#define ecdh_hash_function_sha256 ecdh_hash_function_sha512
+#define BK_ECDH_HASH_FN_PUBLIC BK_FN(ecdh_hash_function_sha512)
+#else
+#define BK_ECDH_HASH_FN_PUBLIC BK_FN(ecdh_hash_function_sha256)
 #endif
 
 static int ecdh_hash_function_sha256_impl(
@@ -26,7 +39,12 @@ static int ecdh_hash_function_sha256_impl(
     void *data
 ) {
     unsigned char comp[BK_L];
+#if defined(BK_HASH_SHA512)
+    bk_sha512 sha;
+    (void)hash_ctx;
+#else
     secp256k1_sha256 sha;
+#endif
     (void)data;
 
     /* Hash the bip-bk-curves compressed public key encoding (x big-endian
@@ -34,10 +52,17 @@ static int ecdh_hash_function_sha256_impl(
     memcpy(comp, x, BK_L);
     comp[0] = (unsigned char)((comp[0] & 0x7f) | ((y[BK_L - 1] & 0x01) << 7));
 
+#if defined(BK_HASH_SHA512)
+    bk_sha512_initialize(&sha);
+    bk_sha512_write(&sha, comp, BK_L);
+    bk_sha512_finalize(&sha, output);
+    bk_sha512_clear(&sha);
+#else
     secp256k1_sha256_initialize(&sha);
     secp256k1_sha256_write(hash_ctx, &sha, comp, BK_L);
     secp256k1_sha256_finalize(hash_ctx, &sha, output);
     secp256k1_sha256_clear(&sha);
+#endif
     secp256k1_memclear_explicit(comp, sizeof(comp));
 
     return 1;
@@ -54,7 +79,7 @@ static int ecdh_hash_function_sha256(
     );
 }
 
-const BK_ECDH_HASH_FUNCTION BK_FN(ecdh_hash_function_sha256) = ecdh_hash_function_sha256;
+const BK_ECDH_HASH_FUNCTION BK_ECDH_HASH_FN_PUBLIC = ecdh_hash_function_sha256;
 const BK_ECDH_HASH_FUNCTION BK_FN(ecdh_hash_function_default) = ecdh_hash_function_sha256;
 
 int BK_FN(ecdh)(
@@ -95,7 +120,7 @@ int BK_FN(ecdh)(
     secp256k1_fe_get_bytes(x, &pt.x);
     secp256k1_fe_get_bytes(y, &pt.y);
 
-    if (hashfp == NULL || hashfp == BK_FN(ecdh_hash_function_sha256)) {
+    if (hashfp == NULL || hashfp == BK_ECDH_HASH_FN_PUBLIC) {
         /* Use ctx-aware function by default. */
         ret = ecdh_hash_function_sha256_impl(secp256k1_get_hash_context(ctx), output, x, y, data);
     } else {

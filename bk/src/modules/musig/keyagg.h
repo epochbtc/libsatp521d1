@@ -11,7 +11,7 @@ typedef struct {
     /* If there is no "second" public key, second_pk is set to the point at
      * infinity. */
     secp256k1_ge second_pk;
-    unsigned char pks_hash[32];
+    unsigned char pks_hash[BK_HASH_BYTES];
     /* tweak is the accumulated plain EC tweak scalar mod n. */
     secp256k1_scalar tweak;
 } bk_keyagg_cache_internal;
