@@ -58,8 +58,8 @@ static void secp256k1_ecmult_gen_gej(const secp256k1_ecmult_gen_context *ecmult_
     secp256k1_ge_storage adds;
     secp256k1_scalar d;
     /* Array of uint32_t values large enough to store COMB_BITS bits. Only the bottom
-     * 2*BK_SC_WORDS entries are ever nonzero, and zero padding at the end when
-     * COMB_BITS > 64*BK_SC_WORDS avoids out-of-bounds reads from a scalar. */
+     * 2*SATP_SC_WORDS entries are ever nonzero, and zero padding at the end when
+     * COMB_BITS > 64*SATP_SC_WORDS avoids out-of-bounds reads from a scalar. */
     uint32_t recoded[(COMB_BITS + 31) >> 5] = {0};
     int first = 1, i;
 
@@ -79,7 +79,7 @@ static void secp256k1_ecmult_gen_gej(const secp256k1_ecmult_gen_context *ecmult_
     /* Compute the scalar d = (gn + ecmult_gen_ctx->scalar_offset). */
     secp256k1_scalar_add(&d, &ecmult_gen_ctx->scalar_offset, gn);
     /* Convert to recoded array. */
-    for (i = 0; i < 2 * BK_SC_WORDS && i < ((COMB_BITS + 31) >> 5); ++i) {
+    for (i = 0; i < 2 * SATP_SC_WORDS && i < ((COMB_BITS + 31) >> 5); ++i) {
         recoded[i] = secp256k1_scalar_get_bits_limb32(&d, (unsigned int)(32 * i), 32);
     }
     secp256k1_scalar_clear(&d);
@@ -117,7 +117,7 @@ static void secp256k1_ecmult_gen_gej(const secp256k1_ecmult_gen_context *ecmult_
 
             /* Constant-time table lookup via cmov to avoid secret-dependent indexing. */
             for (index = 0; index < COMB_POINTS; ++index) {
-                secp256k1_ge_storage_cmov(&adds, &bk_ecmult_gen_prec_table[block][index], index == abs);
+                secp256k1_ge_storage_cmov(&adds, &satp_ecmult_gen_prec_table[block][index], index == abs);
             }
 
             /* Set add=adds or add=-adds, in constant time, based on sign. */
@@ -171,9 +171,9 @@ static void secp256k1_ecmult_gen_blind(secp256k1_ecmult_gen_context *ecmult_gen_
     secp256k1_scalar b;
     secp256k1_scalar diff;
     secp256k1_fe f;
-    unsigned char nonce[BK_FE_BYTES];
+    unsigned char nonce[SATP_FE_BYTES];
     secp256k1_rfc6979_hmac_sha256 rng;
-    unsigned char keydata[BK_FE_BYTES + 32];
+    unsigned char keydata[SATP_FE_BYTES + 32];
 
     /* Compute the (2^COMB_BITS - 1)/2 term once. */
     secp256k1_ecmult_gen_scalar_diff(&diff);
@@ -192,7 +192,7 @@ static void secp256k1_ecmult_gen_blind(secp256k1_ecmult_gen_context *ecmult_gen_
      *   asking the caller for blinding values directly and expecting them to retry on failure.
      */
     VERIFY_CHECK(seed32 != NULL);
-    memcpy(keydata + BK_FE_BYTES, seed32, 32);
+    memcpy(keydata + SATP_FE_BYTES, seed32, 32);
     secp256k1_rfc6979_hmac_sha256_initialize(hash_ctx, &rng, keydata, sizeof(keydata));
     secp256k1_memclear_explicit(keydata, sizeof(keydata));
 

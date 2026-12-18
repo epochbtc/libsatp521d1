@@ -4,5 +4,5 @@
  ***********************************************************************/
 
 /* The satp521d1 library: the shared implementation compiled for one curve. */
-#define BK_CURVE 521
-#include "bk_impl.h"
+#define SATP_CURVE 521
+#include "satp521d1_impl.h"

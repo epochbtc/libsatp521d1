@@ -24,7 +24,7 @@ WARN = -std=c89 -pedantic -Wall -Wextra -Wno-long-long -Wno-unused-function
 # ElligatorSwift is not available: the map in this tree needs a = 0.
 MODULES ?= -DENABLE_MODULE_ECDH -DENABLE_MODULE_RECOVERY -DENABLE_MODULE_EXTRAKEYS -DENABLE_MODULE_SCHNORRSIG -DENABLE_MODULE_MUSIG -DENABLE_MODULE_SILENTPAYMENTS
 DEFS = -DECMULT_WINDOW_SIZE=$(ECMULT_WINDOW_SIZE) $(MODULES)
-BKINC = -Isrc -I$(SECP)/src
+LIBINC = -Isrc -I$(SECP)/src
 SECPFLAGS = -DENABLE_MODULE_EXTRAKEYS -DENABLE_MODULE_SCHNORRSIG -I$(SECP)/include -I$(SECP)/src
 
 # On x86-64, upstream libsecp256k1 is built with its x86-64 assembly, as its
@@ -36,7 +36,7 @@ SECPFLAGS += -DUSE_ASM_X86_64
 endif
 endif
 
-BK_DEPS = src/*.h src/curves/*.h src/testdata/*.h src/modules/*/*.h include/*.h $(SECP)/src/*.h
+LIB_DEPS = src/*.h src/curves/*.h src/testdata/*.h src/modules/*/*.h include/*.h $(SECP)/src/*.h
 SECP_DEPS = $(SECP)/include/*.h $(SECP)/src/*.h $(SECP)/src/modules/*/*.h
 # test_field_256 runs the generic field and scalar code at secp256k1's
 # parameters, as a cross-check against upstream's own implementation.
@@ -65,22 +65,22 @@ $(B)/.flags: $(B)/.dir
 
 # ---- Library -----------------------------------------------------------------
 
-$(B)/satp521d1.o: src/satp521d1.c $(BK_DEPS) $(B)/.flags
-	$(CC) $(CFLAGS) $(CPPFLAGS) $(WARN) $(DEFS) $(BKINC) -c src/satp521d1.c -o $@
-$(B)/precomputed_ecmult_satp521d1.o: src/precomputed_ecmult_satp521d1.c $(BK_DEPS) $(B)/.flags
-	$(CC) $(CFLAGS) $(CPPFLAGS) $(WARN) $(DEFS) $(BKINC) -c src/precomputed_ecmult_satp521d1.c -o $@
-$(B)/precomputed_ecmult_gen_satp521d1.o: src/precomputed_ecmult_gen_satp521d1.c $(BK_DEPS) $(B)/.flags
-	$(CC) $(CFLAGS) $(CPPFLAGS) $(WARN) $(DEFS) $(BKINC) -c src/precomputed_ecmult_gen_satp521d1.c -o $@
+$(B)/satp521d1.o: src/satp521d1.c $(LIB_DEPS) $(B)/.flags
+	$(CC) $(CFLAGS) $(CPPFLAGS) $(WARN) $(DEFS) $(LIBINC) -c src/satp521d1.c -o $@
+$(B)/precomputed_ecmult_satp521d1.o: src/precomputed_ecmult_satp521d1.c $(LIB_DEPS) $(B)/.flags
+	$(CC) $(CFLAGS) $(CPPFLAGS) $(WARN) $(DEFS) $(LIBINC) -c src/precomputed_ecmult_satp521d1.c -o $@
+$(B)/precomputed_ecmult_gen_satp521d1.o: src/precomputed_ecmult_gen_satp521d1.c $(LIB_DEPS) $(B)/.flags
+	$(CC) $(CFLAGS) $(CPPFLAGS) $(WARN) $(DEFS) $(LIBINC) -c src/precomputed_ecmult_gen_satp521d1.c -o $@
 SATP_PRE_OBJS = $(B)/precomputed_ecmult_satp521d1.o $(B)/precomputed_ecmult_gen_satp521d1.o
 
 $(B)/libsatp521d1.a: $(B)/satp521d1.o $(SATP_PRE_OBJS)
 	rm -f $@
 	$(AR) rcs $@ $(B)/satp521d1.o $(SATP_PRE_OBJS)
 
-$(B)/precompute_ecmult_521: src/precompute_ecmult.c $(BK_DEPS) $(B)/.flags
-	$(CC) $(CFLAGS) $(CPPFLAGS) $(WARN) $(DEFS) -DVERIFY -DBK_CURVE=521 $(BKINC) src/precompute_ecmult.c -o $@
-$(B)/precompute_ecmult_gen_521: src/precompute_ecmult_gen.c $(BK_DEPS) $(B)/.flags
-	$(CC) $(CFLAGS) $(CPPFLAGS) $(WARN) $(DEFS) -DVERIFY -DBK_CURVE=521 $(BKINC) src/precompute_ecmult_gen.c -o $@
+$(B)/precompute_ecmult_521: src/precompute_ecmult.c $(LIB_DEPS) $(B)/.flags
+	$(CC) $(CFLAGS) $(CPPFLAGS) $(WARN) $(DEFS) -DVERIFY -DSATP_CURVE=521 $(LIBINC) src/precompute_ecmult.c -o $@
+$(B)/precompute_ecmult_gen_521: src/precompute_ecmult_gen.c $(LIB_DEPS) $(B)/.flags
+	$(CC) $(CFLAGS) $(CPPFLAGS) $(WARN) $(DEFS) -DVERIFY -DSATP_CURVE=521 $(LIBINC) src/precompute_ecmult_gen.c -o $@
 
 precompute-ecmult: $(B)/precompute_ecmult_521
 	./$(B)/precompute_ecmult_521
@@ -98,35 +98,35 @@ SECP_OBJS = $(B)/secp256k1.o $(B)/precomputed_ecmult.o $(B)/precomputed_ecmult_g
 
 # ---- Tests -----------------------------------------------------------------
 
-$(B)/test_field_521: src/tests.c $(BK_DEPS) $(B)/.flags
-	$(CC) $(CFLAGS) $(CPPFLAGS) $(WARN) -DBK_CURVE=521 $(BKINC) src/tests.c -o $@
-$(B)/test_field_521_verify: src/tests.c $(BK_DEPS) $(B)/.flags
-	$(CC) $(CFLAGS) $(CPPFLAGS) $(WARN) -DVERIFY -DBK_CURVE=521 $(BKINC) src/tests.c -o $@
-$(B)/test_field_256: src/tests.c $(BK_DEPS) $(B)/.flags
-	$(CC) $(CFLAGS) $(CPPFLAGS) $(WARN) -DBK_CURVE=256 $(BKINC) src/tests.c -o $@
-$(B)/test_field_256_verify: src/tests.c $(BK_DEPS) $(B)/.flags
-	$(CC) $(CFLAGS) $(CPPFLAGS) $(WARN) -DVERIFY -DBK_CURVE=256 $(BKINC) src/tests.c -o $@
+$(B)/test_field_521: src/tests.c $(LIB_DEPS) $(B)/.flags
+	$(CC) $(CFLAGS) $(CPPFLAGS) $(WARN) -DSATP_CURVE=521 $(LIBINC) src/tests.c -o $@
+$(B)/test_field_521_verify: src/tests.c $(LIB_DEPS) $(B)/.flags
+	$(CC) $(CFLAGS) $(CPPFLAGS) $(WARN) -DVERIFY -DSATP_CURVE=521 $(LIBINC) src/tests.c -o $@
+$(B)/test_field_256: src/tests.c $(LIB_DEPS) $(B)/.flags
+	$(CC) $(CFLAGS) $(CPPFLAGS) $(WARN) -DSATP_CURVE=256 $(LIBINC) src/tests.c -o $@
+$(B)/test_field_256_verify: src/tests.c $(LIB_DEPS) $(B)/.flags
+	$(CC) $(CFLAGS) $(CPPFLAGS) $(WARN) -DVERIFY -DSATP_CURVE=256 $(LIBINC) src/tests.c -o $@
 
-$(B)/test_verify_521: src/test_verify.c $(SATP_PRE_OBJS) $(BK_DEPS) $(B)/.flags
-	$(CC) $(CFLAGS) $(CPPFLAGS) $(WARN) $(DEFS) -DBK_CURVE=521 $(BKINC) src/test_verify.c $(SATP_PRE_OBJS) -o $@
-$(B)/test_verify_521_verify: src/test_verify.c $(SATP_PRE_OBJS) $(BK_DEPS) $(B)/.flags
-	$(CC) $(CFLAGS) $(CPPFLAGS) $(WARN) $(DEFS) -DVERIFY -DBK_CURVE=521 $(BKINC) src/test_verify.c $(SATP_PRE_OBJS) -o $@
+$(B)/test_verify_521: src/test_verify.c $(SATP_PRE_OBJS) $(LIB_DEPS) $(B)/.flags
+	$(CC) $(CFLAGS) $(CPPFLAGS) $(WARN) $(DEFS) -DSATP_CURVE=521 $(LIBINC) src/test_verify.c $(SATP_PRE_OBJS) -o $@
+$(B)/test_verify_521_verify: src/test_verify.c $(SATP_PRE_OBJS) $(LIB_DEPS) $(B)/.flags
+	$(CC) $(CFLAGS) $(CPPFLAGS) $(WARN) $(DEFS) -DVERIFY -DSATP_CURVE=521 $(LIBINC) src/test_verify.c $(SATP_PRE_OBJS) -o $@
 
-$(B)/test_exhaustive_521: src/tests_exhaustive.c $(SATP_PRE_OBJS) $(BK_DEPS) $(B)/.flags
-	$(CC) $(CFLAGS) $(CPPFLAGS) $(WARN) $(DEFS) -DBK_CURVE=521 $(BKINC) src/tests_exhaustive.c $(SATP_PRE_OBJS) -o $@
-$(B)/test_exhaustive_521_verify: src/tests_exhaustive.c $(SATP_PRE_OBJS) $(BK_DEPS) $(B)/.flags
-	$(CC) $(CFLAGS) $(CPPFLAGS) $(WARN) $(DEFS) -DVERIFY -DBK_CURVE=521 $(BKINC) src/tests_exhaustive.c $(SATP_PRE_OBJS) -o $@
-$(B)/test_exhaustive_order_521: src/tests_exhaustive.c $(BK_DEPS) $(B)/.flags
-	$(CC) $(CFLAGS) $(CPPFLAGS) $(WARN) $(DEFS) -DBK_CURVE=521 -DEXHAUSTIVE_TEST_ORDER=13 $(BKINC) src/tests_exhaustive.c -o $@
-$(B)/test_exhaustive_order_521_verify: src/tests_exhaustive.c $(BK_DEPS) $(B)/.flags
-	$(CC) $(CFLAGS) $(CPPFLAGS) $(WARN) $(DEFS) -DVERIFY -DBK_CURVE=521 -DEXHAUSTIVE_TEST_ORDER=13 $(BKINC) src/tests_exhaustive.c -o $@
+$(B)/test_exhaustive_521: src/tests_exhaustive.c $(SATP_PRE_OBJS) $(LIB_DEPS) $(B)/.flags
+	$(CC) $(CFLAGS) $(CPPFLAGS) $(WARN) $(DEFS) -DSATP_CURVE=521 $(LIBINC) src/tests_exhaustive.c $(SATP_PRE_OBJS) -o $@
+$(B)/test_exhaustive_521_verify: src/tests_exhaustive.c $(SATP_PRE_OBJS) $(LIB_DEPS) $(B)/.flags
+	$(CC) $(CFLAGS) $(CPPFLAGS) $(WARN) $(DEFS) -DVERIFY -DSATP_CURVE=521 $(LIBINC) src/tests_exhaustive.c $(SATP_PRE_OBJS) -o $@
+$(B)/test_exhaustive_order_521: src/tests_exhaustive.c $(LIB_DEPS) $(B)/.flags
+	$(CC) $(CFLAGS) $(CPPFLAGS) $(WARN) $(DEFS) -DSATP_CURVE=521 -DEXHAUSTIVE_TEST_ORDER=13 $(LIBINC) src/tests_exhaustive.c -o $@
+$(B)/test_exhaustive_order_521_verify: src/tests_exhaustive.c $(LIB_DEPS) $(B)/.flags
+	$(CC) $(CFLAGS) $(CPPFLAGS) $(WARN) $(DEFS) -DVERIFY -DSATP_CURVE=521 -DEXHAUSTIVE_TEST_ORDER=13 $(LIBINC) src/tests_exhaustive.c -o $@
 
 # Group orders for check-exhaustive-orders; override to run a subset
 # (EX_ORDERS="199").
 EX_ORDERS ?= 7 13 199
 check-exhaustive-orders: $(B)/.flags
 	@for o in $(EX_ORDERS); do \
-	  $(CC) $(CFLAGS) $(CPPFLAGS) $(WARN) $(DEFS) -DBK_CURVE=521 -DEXHAUSTIVE_TEST_ORDER=$$o $(BKINC) src/tests_exhaustive.c -o $(B)/test_ex_ord_521_$${o} || exit 1; \
+	  $(CC) $(CFLAGS) $(CPPFLAGS) $(WARN) $(DEFS) -DSATP_CURVE=521 -DEXHAUSTIVE_TEST_ORDER=$$o $(LIBINC) src/tests_exhaustive.c -o $(B)/test_ex_ord_521_$${o} || exit 1; \
 	  ./$(B)/test_ex_ord_521_$${o} || exit 1; \
 	done
 	@echo "check-exhaustive-orders: all small-order exhaustive tests passed"
@@ -140,24 +140,24 @@ check-fuzz: $(SATP_PRE_OBJS) $(B)/.flags
 	@mkdir -p $(B)/fuzz
 	@for t in $(FUZZ_TARGETS); do \
 	  echo "check-fuzz: $$t"; \
-	  $(CC) $(CFLAGS) $(CPPFLAGS) $(WARN) $(DEFS) -DBK_CURVE=521 $(BKINC) fuzz/$$t.c fuzz/fuzz_standalone_main.c $(SATP_PRE_OBJS) -o $(B)/fuzz/$$t || exit 1; \
+	  $(CC) $(CFLAGS) $(CPPFLAGS) $(WARN) $(DEFS) -DSATP_CURVE=521 $(LIBINC) fuzz/$$t.c fuzz/fuzz_standalone_main.c $(SATP_PRE_OBJS) -o $(B)/fuzz/$$t || exit 1; \
 	  ./$(B)/fuzz/$$t || exit 1; \
 	done
 	@echo "check-fuzz: fuzz_arith_diff"
-	$(CC) $(CFLAGS) $(CPPFLAGS) $(WARN) -DBK_CURVE=521 $(BKINC) -c fuzz/arith_ref_int128.c -o $(B)/fuzz/arith_ref_int128.o
-	$(CC) $(CFLAGS) $(CPPFLAGS) $(WARN) -DBK_CURVE=521 $(BKINC) -c fuzz/arith_ref_int64.c -o $(B)/fuzz/arith_ref_int64.o
-	$(CC) $(CFLAGS) $(CPPFLAGS) $(WARN) -DBK_CURVE=521 fuzz/fuzz_arith_diff.c fuzz/fuzz_standalone_main.c $(B)/fuzz/arith_ref_int128.o $(B)/fuzz/arith_ref_int64.o -o $(B)/fuzz/fuzz_arith_diff
+	$(CC) $(CFLAGS) $(CPPFLAGS) $(WARN) -DSATP_CURVE=521 $(LIBINC) -c fuzz/arith_ref_int128.c -o $(B)/fuzz/arith_ref_int128.o
+	$(CC) $(CFLAGS) $(CPPFLAGS) $(WARN) -DSATP_CURVE=521 $(LIBINC) -c fuzz/arith_ref_int64.c -o $(B)/fuzz/arith_ref_int64.o
+	$(CC) $(CFLAGS) $(CPPFLAGS) $(WARN) -DSATP_CURVE=521 fuzz/fuzz_arith_diff.c fuzz/fuzz_standalone_main.c $(B)/fuzz/arith_ref_int128.o $(B)/fuzz/arith_ref_int64.o -o $(B)/fuzz/fuzz_arith_diff
 	./$(B)/fuzz/fuzz_arith_diff
 	@echo "check-fuzz: all 6 standalone fuzz targets passed"
 
 fuzz-libfuzzer: $(B)/.dir
 	@mkdir -p $(B)/fuzz-lf
 	@for t in $(FUZZ_TARGETS); do \
-	  $(CC) $(FUZZ_CFLAGS) $(WARN) $(DEFS) -DBK_CURVE=521 $(BKINC) fuzz/$$t.c src/precomputed_ecmult_satp521d1.c src/precomputed_ecmult_gen_satp521d1.c -o $(B)/fuzz-lf/$$t || exit 1; \
+	  $(CC) $(FUZZ_CFLAGS) $(WARN) $(DEFS) -DSATP_CURVE=521 $(LIBINC) fuzz/$$t.c src/precomputed_ecmult_satp521d1.c src/precomputed_ecmult_gen_satp521d1.c -o $(B)/fuzz-lf/$$t || exit 1; \
 	done
-	$(CC) $(FUZZ_CFLAGS) $(WARN) -DBK_CURVE=521 $(BKINC) -c fuzz/arith_ref_int128.c -o $(B)/fuzz-lf/arith_ref_int128.o
-	$(CC) $(FUZZ_CFLAGS) $(WARN) -DBK_CURVE=521 $(BKINC) -c fuzz/arith_ref_int64.c -o $(B)/fuzz-lf/arith_ref_int64.o
-	$(CC) $(FUZZ_CFLAGS) $(WARN) -DBK_CURVE=521 fuzz/fuzz_arith_diff.c $(B)/fuzz-lf/arith_ref_int128.o $(B)/fuzz-lf/arith_ref_int64.o -o $(B)/fuzz-lf/fuzz_arith_diff
+	$(CC) $(FUZZ_CFLAGS) $(WARN) -DSATP_CURVE=521 $(LIBINC) -c fuzz/arith_ref_int128.c -o $(B)/fuzz-lf/arith_ref_int128.o
+	$(CC) $(FUZZ_CFLAGS) $(WARN) -DSATP_CURVE=521 $(LIBINC) -c fuzz/arith_ref_int64.c -o $(B)/fuzz-lf/arith_ref_int64.o
+	$(CC) $(FUZZ_CFLAGS) $(WARN) -DSATP_CURVE=521 fuzz/fuzz_arith_diff.c $(B)/fuzz-lf/arith_ref_int128.o $(B)/fuzz-lf/arith_ref_int64.o -o $(B)/fuzz-lf/fuzz_arith_diff
 	@echo "fuzz-libfuzzer: built 6 libFuzzer targets in $(B)/fuzz-lf/"
 
 # Differential test against tools/reference.py (DIFF_N cases of each of
@@ -176,8 +176,8 @@ check: $(TESTS)
 	@for t in $(TESTS); do ./$$t || exit 1; done
 	@echo "check: all tests passed"
 
-$(B)/ctime_tests_521: src/ctime_tests.c $(SATP_PRE_OBJS) $(BK_DEPS) $(B)/.flags
-	$(CC) $(CFLAGS) $(CPPFLAGS) $(WARN) $(DEFS) -DVALGRIND -DBK_CURVE=521 $(BKINC) src/ctime_tests.c $(SATP_PRE_OBJS) -o $@
+$(B)/ctime_tests_521: src/ctime_tests.c $(SATP_PRE_OBJS) $(LIB_DEPS) $(B)/.flags
+	$(CC) $(CFLAGS) $(CPPFLAGS) $(WARN) $(DEFS) -DVALGRIND -DSATP_CURVE=521 $(LIBINC) src/ctime_tests.c $(SATP_PRE_OBJS) -o $@
 
 check-ctime: $(B)/ctime_tests_521
 	valgrind --error-exitcode=42 ./$(B)/ctime_tests_521
@@ -187,18 +187,18 @@ check-ctime: $(B)/ctime_tests_521
 
 $(B)/vbsecp.o: perf/verify_bench_secp.c perf/bench_timer.h $(SECP_DEPS) $(B)/.flags
 	$(CC) $(CFLAGS) $(CPPFLAGS) -I$(SECP)/include -c perf/verify_bench_secp.c -o $@
-$(B)/vb521.o: perf/verify_bench_one.c perf/bench_timer.h $(BK_DEPS) $(B)/.flags
-	$(CC) $(CFLAGS) $(CPPFLAGS) -DBK_CURVE=521 -c perf/verify_bench_one.c -o $@
+$(B)/vb521.o: perf/verify_bench_one.c perf/bench_timer.h $(LIB_DEPS) $(B)/.flags
+	$(CC) $(CFLAGS) $(CPPFLAGS) -DSATP_CURVE=521 -c perf/verify_bench_one.c -o $@
 VB_OBJS = $(B)/vb521.o $(B)/vbsecp.o $(B)/satp521d1.o $(SATP_PRE_OBJS)
 $(B)/verify_bench: perf/verify_bench_main.c $(VB_OBJS) $(SECP_OBJS) $(B)/.flags
 	$(CC) $(CFLAGS) $(CPPFLAGS) perf/verify_bench_main.c $(VB_OBJS) $(SECP_OBJS) -o $@
 
 $(B)/fe_u.o: perf/fe_bench_one.c perf/bench_timer.h $(SECP_DEPS) $(B)/.flags
 	$(CC) $(CFLAGS) $(CPPFLAGS) -Wno-unused-function -DBENCH_UPSTREAM -DBENCH_TAG=upstream -I$(SECP)/src -c perf/fe_bench_one.c -o $@
-$(B)/fe_256.o: perf/fe_bench_one.c perf/bench_timer.h $(BK_DEPS) $(B)/.flags
-	$(CC) $(CFLAGS) $(CPPFLAGS) -Wno-unused-function -DBK_CURVE=256 -DBENCH_TAG=g256 $(BKINC) -c perf/fe_bench_one.c -o $@
-$(B)/fe_521.o: perf/fe_bench_one.c perf/bench_timer.h $(BK_DEPS) $(B)/.flags
-	$(CC) $(CFLAGS) $(CPPFLAGS) -Wno-unused-function -DBK_CURVE=521 -DBENCH_TAG=g521 $(BKINC) -c perf/fe_bench_one.c -o $@
+$(B)/fe_256.o: perf/fe_bench_one.c perf/bench_timer.h $(LIB_DEPS) $(B)/.flags
+	$(CC) $(CFLAGS) $(CPPFLAGS) -Wno-unused-function -DSATP_CURVE=256 -DBENCH_TAG=g256 $(LIBINC) -c perf/fe_bench_one.c -o $@
+$(B)/fe_521.o: perf/fe_bench_one.c perf/bench_timer.h $(LIB_DEPS) $(B)/.flags
+	$(CC) $(CFLAGS) $(CPPFLAGS) -Wno-unused-function -DSATP_CURVE=521 -DBENCH_TAG=g521 $(LIBINC) -c perf/fe_bench_one.c -o $@
 FE_OBJS = $(B)/fe_u.o $(B)/fe_256.o $(B)/fe_521.o
 $(B)/fe_bench: perf/fe_bench_main.c $(FE_OBJS) $(B)/.flags
 	$(CC) $(CFLAGS) $(CPPFLAGS) -I$(SECP)/src perf/fe_bench_main.c $(FE_OBJS) -o $@

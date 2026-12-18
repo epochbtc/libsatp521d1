@@ -5,24 +5,24 @@
  * file COPYING or https://www.opensource.org/licenses/mit-license.php.*
  ***********************************************************************/
 
-#ifndef BK_MODULE_EXTRAKEYS_MAIN_H
-#define BK_MODULE_EXTRAKEYS_MAIN_H
+#ifndef SATP_MODULE_EXTRAKEYS_MAIN_H
+#define SATP_MODULE_EXTRAKEYS_MAIN_H
 
-#if BK_CURVE == 521
+#if SATP_CURVE == 521
 #include "../../../include/satp521d1_extrakeys.h"
-#define BK_KEYPAIR satp521d1_keypair
+#define SATP_KEYPAIR satp521d1_keypair
 #else
-#error "extrakeys requires BK_CURVE 521"
+#error "extrakeys requires SATP_CURVE 521"
 #endif
 
-static void secp256k1_keypair_save(BK_KEYPAIR *keypair, const secp256k1_scalar *sk, secp256k1_ge *pk) {
-    STATIC_ASSERT(sizeof(BK_PUBKEY) == 2 * BK_L);
-    STATIC_ASSERT(sizeof(keypair->data) == 3 * BK_L);
+static void secp256k1_keypair_save(SATP_KEYPAIR *keypair, const secp256k1_scalar *sk, secp256k1_ge *pk) {
+    STATIC_ASSERT(sizeof(SATP_PUBKEY) == 2 * SATP_L);
+    STATIC_ASSERT(sizeof(keypair->data) == 3 * SATP_L);
     secp256k1_scalar_get_bytes(&keypair->data[0], sk);
-    secp256k1_pubkey_save((BK_PUBKEY *)&keypair->data[BK_L], pk);
+    secp256k1_pubkey_save((SATP_PUBKEY *)&keypair->data[SATP_L], pk);
 }
 
-static int secp256k1_keypair_seckey_load(const BK_CONTEXT *ctx, secp256k1_scalar *sk, const BK_KEYPAIR *keypair) {
+static int secp256k1_keypair_seckey_load(const SATP_CONTEXT *ctx, secp256k1_scalar *sk, const SATP_KEYPAIR *keypair) {
     int ret;
 
     ret = secp256k1_scalar_set_bytes_seckey(sk, &keypair->data[0]);
@@ -36,9 +36,9 @@ static int secp256k1_keypair_seckey_load(const BK_CONTEXT *ctx, secp256k1_scalar
 /* Load a keypair into pk and sk (if non-NULL). This function declassifies pk
  * and ARG_CHECKs that the keypair is not invalid. It always initializes sk and
  * pk with dummy values on failure. */
-static int secp256k1_keypair_load(const BK_CONTEXT *ctx, secp256k1_scalar *sk, secp256k1_ge *pk, const BK_KEYPAIR *keypair) {
+static int secp256k1_keypair_load(const SATP_CONTEXT *ctx, secp256k1_scalar *sk, secp256k1_ge *pk, const SATP_KEYPAIR *keypair) {
     int ret;
-    const BK_PUBKEY *pubkey = (const BK_PUBKEY *)&keypair->data[BK_L];
+    const SATP_PUBKEY *pubkey = (const SATP_PUBKEY *)&keypair->data[SATP_L];
 
     /* Need to declassify the pubkey because pubkey_load ARG_CHECKs if it's
      * invalid. */
@@ -56,7 +56,7 @@ static int secp256k1_keypair_load(const BK_CONTEXT *ctx, secp256k1_scalar *sk, s
     return ret;
 }
 
-int BK_FN(keypair_create)(const BK_CONTEXT *ctx, BK_KEYPAIR *keypair, const unsigned char *seckey) {
+int SATP_FN(keypair_create)(const SATP_CONTEXT *ctx, SATP_KEYPAIR *keypair, const unsigned char *seckey) {
     secp256k1_scalar sk;
     secp256k1_ge pk;
     int ret = 0;
@@ -76,27 +76,27 @@ int BK_FN(keypair_create)(const BK_CONTEXT *ctx, BK_KEYPAIR *keypair, const unsi
     return ret;
 }
 
-int BK_FN(keypair_sec)(const BK_CONTEXT *ctx, unsigned char *seckey, const BK_KEYPAIR *keypair) {
+int SATP_FN(keypair_sec)(const SATP_CONTEXT *ctx, unsigned char *seckey, const SATP_KEYPAIR *keypair) {
     VERIFY_CHECK(ctx != NULL);
     ARG_CHECK(seckey != NULL);
-    memset(seckey, 0, BK_L);
+    memset(seckey, 0, SATP_L);
     ARG_CHECK(keypair != NULL);
 
-    memcpy(seckey, &keypair->data[0], BK_L);
+    memcpy(seckey, &keypair->data[0], SATP_L);
     return 1;
 }
 
-int BK_FN(keypair_pub)(const BK_CONTEXT *ctx, BK_PUBKEY *pubkey, const BK_KEYPAIR *keypair) {
+int SATP_FN(keypair_pub)(const SATP_CONTEXT *ctx, SATP_PUBKEY *pubkey, const SATP_KEYPAIR *keypair) {
     VERIFY_CHECK(ctx != NULL);
     ARG_CHECK(pubkey != NULL);
     memset(pubkey, 0, sizeof(*pubkey));
     ARG_CHECK(keypair != NULL);
 
-    memcpy(pubkey->data, &keypair->data[BK_L], sizeof(*pubkey));
+    memcpy(pubkey->data, &keypair->data[SATP_L], sizeof(*pubkey));
     return 1;
 }
 
-int BK_FN(keypair_tweak_add)(const BK_CONTEXT *ctx, BK_KEYPAIR *keypair, const unsigned char *tweak) {
+int SATP_FN(keypair_tweak_add)(const SATP_CONTEXT *ctx, SATP_KEYPAIR *keypair, const unsigned char *tweak) {
     secp256k1_ge pk;
     secp256k1_scalar sk;
     int ret, ret_sk, ret_pk;
@@ -130,4 +130,4 @@ int BK_FN(keypair_tweak_add)(const BK_CONTEXT *ctx, BK_KEYPAIR *keypair, const u
     return ret;
 }
 
-#endif /* BK_MODULE_EXTRAKEYS_MAIN_H */
+#endif /* SATP_MODULE_EXTRAKEYS_MAIN_H */

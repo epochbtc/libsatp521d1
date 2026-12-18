@@ -86,7 +86,7 @@ These files were originally derived from upstream `v0.8.0` (`6e2c8bc`) by libbkc
 
 | `src` path | Upstream counterpart | `813a75e` git blob SHA-1 |
 |---|---|---|
-| `bk_impl.h`, `satp521d1.c` | `src/secp256k1.c` | `bdad19ec8a70af3e18284e48baf0bcf21984b6c4` |
+| `satp521d1_impl.h`, `satp521d1.c` | `src/secp256k1.c` | `bdad19ec8a70af3e18284e48baf0bcf21984b6c4` |
 | `field.h` | `src/field.h` | `46069e0bf616c62cb57f191d9b7c0e5c6d5c489e` |
 | `field_impl.h`, `field_nxr*.h` | `src/field_impl.h` | `bb957d39a1665960f95212447bebf57631a59e3a` |
 | `scalar.h` | `src/scalar.h` | `2a5842b4e0734b6102f43b3cf8716da6c9a3d6ee` |
@@ -129,6 +129,6 @@ These files were originally derived from upstream `v0.8.0` (`6e2c8bc`) by libbkc
 | `modules/musig/session_impl.h` | `src/modules/musig/session_impl.h` | `dffaeef4c272a1f317d657b9888bc0baf65f429d` |
 | `modules/silentpayments/main_impl.h` | `src/modules/silentpayments/main_impl.h` | `88aaaf6ea83e85ae8fd6b999fca48de741c0dcd7` |
 | `tests.c`, `test_verify.c` | `src/tests.c` | `de040637d2364307f0fc9e0e979576d0d397f648` |
-| `bk_testrand.h` | `src/testrand_impl.h` | `5d7976f16312ac1ca16d35260d5772d3cd166d50` |
+| `testrand.h` | `src/testrand_impl.h` | `5d7976f16312ac1ca16d35260d5772d3cd166d50` |
 | `tests_exhaustive.c` | `src/tests_exhaustive.c` | `5c0bce184fa674f84c8480fcdfd1954e23d9a756` |
 | `ctime_tests.c` | `src/ctime_tests.c` | `c8ead130cbc9e4ee02cc807321653f8ee94f8944` |

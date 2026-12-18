@@ -16,18 +16,18 @@
 #include "ecmult_gen.h"
 
 static int secp256k1_eckey_pubkey_parse(secp256k1_ge *elem, const unsigned char *pub, size_t size) {
-    if (size == BK_FE_BYTES) {
-        unsigned char buf[BK_FE_BYTES];
+    if (size == SATP_FE_BYTES) {
+        unsigned char buf[SATP_FE_BYTES];
         secp256k1_fe x;
         int odd = pub[0] >> 7;
-        memcpy(buf, pub, BK_FE_BYTES);
+        memcpy(buf, pub, SATP_FE_BYTES);
         buf[0] &= 0x7f;
         return secp256k1_fe_set_bytes_limit(&x, buf) && secp256k1_ge_set_xo_var(elem, &x, odd) && secp256k1_ge_is_in_correct_subgroup(elem);
-    } else if (size == 2 * BK_FE_BYTES + 1 &&
+    } else if (size == 2 * SATP_FE_BYTES + 1 &&
                (pub[0] == 0x04 || pub[0] == 0x06 || pub[0] == 0x07)) {
         secp256k1_fe x, y;
         if (!secp256k1_fe_set_bytes_limit(&x, pub + 1) ||
-            !secp256k1_fe_set_bytes_limit(&y, pub + 1 + BK_FE_BYTES)) {
+            !secp256k1_fe_set_bytes_limit(&y, pub + 1 + SATP_FE_BYTES)) {
             return 0;
         }
         secp256k1_ge_set_xy(elem, &x, &y);
@@ -58,7 +58,7 @@ static void secp256k1_eckey_pubkey_serialize_uncompressed(secp256k1_ge *elem, un
     secp256k1_fe_normalize_var(&elem->y);
     pub[0] = 0x04;
     secp256k1_fe_get_bytes(pub + 1, &elem->x);
-    secp256k1_fe_get_bytes(pub + 1 + BK_FE_BYTES, &elem->y);
+    secp256k1_fe_get_bytes(pub + 1 + SATP_FE_BYTES, &elem->y);
 }
 
 static int secp256k1_eckey_privkey_tweak_add(secp256k1_scalar *key, const secp256k1_scalar *tweak) {

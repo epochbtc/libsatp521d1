@@ -16,8 +16,8 @@
 
 /* Group order n and difference p - n represented as normalized field elements
  * (valid because gen_curve.py verifies n < p < 2*n). */
-static const secp256k1_fe secp256k1_ecdsa_const_order_as_fe = BK_FE_CONST(BK_FE_ORDER_LIMBS);
-static const secp256k1_fe secp256k1_ecdsa_const_p_minus_order = BK_FE_CONST(BK_FE_P_MINUS_ORDER_LIMBS);
+static const secp256k1_fe secp256k1_ecdsa_const_order_as_fe = SATP_FE_CONST(SATP_FE_ORDER_LIMBS);
+static const secp256k1_fe secp256k1_ecdsa_const_p_minus_order = SATP_FE_CONST(SATP_FE_P_MINUS_ORDER_LIMBS);
 
 static int secp256k1_der_read_len(size_t *len, const unsigned char **sigp, const unsigned char *sigend) {
     size_t lenleft;
@@ -73,7 +73,7 @@ static int secp256k1_der_read_len(size_t *len, const unsigned char **sigp, const
 
 static int secp256k1_der_parse_integer(secp256k1_scalar *r, const unsigned char **sig, const unsigned char *sigend) {
     int overflow = 0;
-    unsigned char ra[BK_FE_BYTES] = {0};
+    unsigned char ra[SATP_FE_BYTES] = {0};
     size_t rlen;
 
     if (*sig == sigend || **sig != 0x02) {
@@ -106,12 +106,12 @@ static int secp256k1_der_parse_integer(secp256k1_scalar *r, const unsigned char 
         rlen--;
         (*sig)++;
     }
-    if (rlen > BK_FE_BYTES) {
+    if (rlen > SATP_FE_BYTES) {
         overflow = 1;
     }
     if (!overflow) {
         if (rlen) {
-            memcpy(ra + BK_FE_BYTES - rlen, *sig, rlen);
+            memcpy(ra + SATP_FE_BYTES - rlen, *sig, rlen);
         }
         secp256k1_scalar_set_bytes(r, ra, &overflow);
     }
@@ -153,16 +153,16 @@ static int secp256k1_ecdsa_sig_parse(secp256k1_scalar *rr, secp256k1_scalar *rs,
 }
 
 static int secp256k1_ecdsa_sig_serialize(unsigned char *sig, size_t *size, const secp256k1_scalar *ar, const secp256k1_scalar *as) {
-    unsigned char r[BK_FE_BYTES + 1] = {0}, s[BK_FE_BYTES + 1] = {0};
+    unsigned char r[SATP_FE_BYTES + 1] = {0}, s[SATP_FE_BYTES + 1] = {0};
     unsigned char *rp = r, *sp = s;
-    size_t lenR = BK_FE_BYTES + 1, lenS = BK_FE_BYTES + 1;
+    size_t lenR = SATP_FE_BYTES + 1, lenS = SATP_FE_BYTES + 1;
     size_t seqlen, hdrlen, total;
 
     /* Each integer length fits in a single DER short-form byte (<= 64 < 128).
      * The sequence payload can reach 136 >= 128 bytes, which requires ASN.1
      * DER long-form length encoding (0x81 <len>). */
-    STATIC_ASSERT(BK_FE_BYTES < 128);
-    STATIC_ASSERT(4 + 2 * BK_FE_BYTES <= 255);
+    STATIC_ASSERT(SATP_FE_BYTES < 128);
+    STATIC_ASSERT(4 + 2 * SATP_FE_BYTES <= 255);
 
     secp256k1_scalar_get_bytes(&r[1], ar);
     secp256k1_scalar_get_bytes(&s[1], as);
@@ -174,10 +174,10 @@ static int secp256k1_ecdsa_sig_serialize(unsigned char *sig, size_t *size, const
         lenS--;
         sp++;
     }
-    /* Reduced scalars have bit 8*BK_FE_BYTES - 1 == 0, so at least one leading
-     * zero byte is stripped and lenR, lenS <= BK_FE_BYTES (max DER size is
+    /* Reduced scalars have bit 8*SATP_FE_BYTES - 1 == 0, so at least one leading
+     * zero byte is stripped and lenR, lenS <= SATP_FE_BYTES (max DER size is
      * 139 bytes). */
-    VERIFY_CHECK(lenR <= BK_FE_BYTES && lenS <= BK_FE_BYTES);
+    VERIFY_CHECK(lenR <= SATP_FE_BYTES && lenS <= SATP_FE_BYTES);
     seqlen = 4 + lenR + lenS;
     hdrlen = (seqlen >= 128) ? 3 : 2;
     total = hdrlen + seqlen;
@@ -203,7 +203,7 @@ static int secp256k1_ecdsa_sig_serialize(unsigned char *sig, size_t *size, const
 }
 
 static int secp256k1_ecdsa_sig_verify(const secp256k1_scalar *sigr, const secp256k1_scalar *sigs, const secp256k1_ge *pubkey, const secp256k1_scalar *message) {
-    unsigned char c[BK_FE_BYTES];
+    unsigned char c[SATP_FE_BYTES];
     secp256k1_scalar sn, u1, u2;
     int range;
     secp256k1_fe xr;
@@ -262,7 +262,7 @@ static int secp256k1_ecdsa_sig_verify(const secp256k1_scalar *sigr, const secp25
 }
 
 static int secp256k1_ecdsa_sig_sign(const secp256k1_ecmult_gen_context *ecmult_gen_ctx, secp256k1_scalar *sigr, secp256k1_scalar *sigs, const secp256k1_scalar *seckey, const secp256k1_scalar *message, const secp256k1_scalar *nonce, int *recid) {
-    unsigned char b[BK_FE_BYTES];
+    unsigned char b[SATP_FE_BYTES];
     secp256k1_ge r;
     secp256k1_scalar n;
     int overflow = 0;

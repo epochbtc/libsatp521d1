@@ -16,25 +16,25 @@
 /** The generator, from the curve header (tools/gen_curve.py), or a small-order
  *  twist generator when compiled with EXHAUSTIVE_TEST_ORDER. */
 #if defined(EXHAUSTIVE_TEST_ORDER)
-#include "curves/bk_exhaustive_groups.h"
+#include "curves/exhaustive_groups.h"
 static const secp256k1_ge secp256k1_ge_const_g = {
-    {BK_EX_GX_LIMBS BK_FE_VERIFY_CONST}, {BK_EX_GY_LIMBS BK_FE_VERIFY_CONST}, 0
+    {SATP_EX_GX_LIMBS SATP_FE_VERIFY_CONST}, {SATP_EX_GY_LIMBS SATP_FE_VERIFY_CONST}, 0
 };
 #define SECP256K1_B EXHAUSTIVE_B
 #else
 static const secp256k1_ge secp256k1_ge_const_g = {
-    {BK_FE_GX_INIT BK_FE_VERIFY_CONST}, {BK_FE_GY_INIT BK_FE_VERIFY_CONST}, 0
+    {SATP_FE_GX_INIT SATP_FE_VERIFY_CONST}, {SATP_FE_GY_INIT SATP_FE_VERIFY_CONST}, 0
 };
-#define SECP256K1_B BK_B
+#define SECP256K1_B SATP_B
 #endif
 
 /* y^2 = x^3 - 3x + b. b (167884 for satp521d1, or a small test value) does
  * not fit secp256k1_fe_add_int, so it is kept as a field constant. */
-static const secp256k1_fe bk_fe_const_b = BK_FE_CONST({SECP256K1_B});
+static const secp256k1_fe satp_fe_const_b = SATP_FE_CONST({SECP256K1_B});
 
 /* r = x^3 - 3x + b (weakly normalized), the right-hand side of the curve
  * equation. x has magnitude at most 8. */
-static void bk_curve_rhs(secp256k1_fe *r, const secp256k1_fe *x) {
+static void satp_curve_rhs(secp256k1_fe *r, const secp256k1_fe *x) {
     secp256k1_fe x2;
     secp256k1_fe_sqr(&x2, x);
     secp256k1_fe_mul(r, &x2, x);
@@ -44,7 +44,7 @@ static void bk_curve_rhs(secp256k1_fe *r, const secp256k1_fe *x) {
         secp256k1_fe_mul_int(&t, 3);              /* 3x (3) */
         secp256k1_fe_negate(&t, &t, 3);           /* -3x (4) */
         secp256k1_fe_add(r, &t);                  /* x^3 - 3x (5) */
-        secp256k1_fe_add(r, &bk_fe_const_b);      /* x^3 - 3x + b (6) */
+        secp256k1_fe_add(r, &satp_fe_const_b);      /* x^3 - 3x + b (6) */
     }
     secp256k1_fe_normalize_weak(r);
 }
@@ -332,12 +332,12 @@ static int secp256k1_ge_set_xo_var(secp256k1_ge *r, const secp256k1_fe *x, int o
     SECP256K1_FE_VERIFY(x);
 
     r->x = *x;
-    bk_curve_rhs(&x3, x);
+    satp_curve_rhs(&x3, x);
     r->infinity = 0;
     ret = secp256k1_fe_sqrt(&r->y, &x3);
     secp256k1_fe_normalize_var(&r->y);
     if (secp256k1_fe_is_odd(&r->y) != odd) {
-        bk_fe_neg_m1_tight(&r->y, &r->y);
+        satp_fe_neg_m1_tight(&r->y, &r->y);
     }
 
     SECP256K1_GE_VERIFY(r);
@@ -432,7 +432,7 @@ static int secp256k1_ge_is_valid_var(const secp256k1_ge *a) {
     }
     /* y^2 = x^3 + a*x + B */
     secp256k1_fe_sqr(&y2, &a->y);
-    bk_curve_rhs(&x3, &a->x);
+    satp_curve_rhs(&x3, &a->x);
     return secp256k1_fe_equal(&y2, &x3);
 }
 
@@ -444,7 +444,7 @@ static int secp256k1_ge_is_valid_var(const secp256k1_ge *a) {
  * formula is the doubling of the curve with this a; it is wrong on an
  * isomorphic curve y^2 = x^3 + a*t^4*x + b*t^6 (t != 1), so the code never
  * doubles a point given in "effective affine" coordinates. Output magnitude 2. */
-static SECP256K1_INLINE void bk_gej_double_l(secp256k1_fe *l, const secp256k1_gej *a) {
+static SECP256K1_INLINE void satp_gej_double_l(secp256k1_fe *l, const secp256k1_gej *a) {
     secp256k1_fe zz, u, v;
     secp256k1_fe_sqr(&zz, &a->z);                               /* Z1^2 (1) */
     secp256k1_fe_sub(&u, &a->x, &zz, 1);                         /* X1 - Z1^2 (<= 8) */
@@ -471,15 +471,15 @@ static SECP256K1_INLINE void secp256k1_gej_double(secp256k1_gej *r, const secp25
      * Z3 = Y1*Z1
      */
 
-    bk_gej_double_l(&l, a);                /* L = (3/2)*X1^2 [+ (a/2)*Z1^4] (2); reads Z1 before r->z is written (r may alias a) */
+    satp_gej_double_l(&l, a);                /* L = (3/2)*X1^2 [+ (a/2)*Z1^4] (2); reads Z1 before r->z is written (r may alias a) */
     secp256k1_fe_mul(&r->z, &a->z, &a->y); /* Z3 = Y1*Z1 (1) */
     secp256k1_fe_sqr(&s, &a->y);           /* S = Y1^2 (1) */
-    bk_fe_mul_low(&t, &s, &a->x);          /* T = X1*S (1) */
-    bk_fe_sqr_low(&r->x, &l);              /* X3 = L^2 (1) */
-    bk_fe_sqr_low(&s, &s);                 /* S' = S^2 (1) */
-    bk_fe_double_x_t(&r->x, &t);           /* X3 = L^2 - 2*T (3), T' = 3*T - L^2 (3) */
-    bk_fe_mul_low(&r->y, &l, &t);          /* Y3 = L*(T - X3) (1) */
-    bk_fe_sub_m1_tight(&r->y, &r->y, &s);  /* Y3 = L*(T - X3) - S^2 (2) */
+    satp_fe_mul_low(&t, &s, &a->x);          /* T = X1*S (1) */
+    satp_fe_sqr_low(&r->x, &l);              /* X3 = L^2 (1) */
+    satp_fe_sqr_low(&s, &s);                 /* S' = S^2 (1) */
+    satp_fe_double_x_t(&r->x, &t);           /* X3 = L^2 - 2*T (3), T' = 3*T - L^2 (3) */
+    satp_fe_mul_low(&r->y, &l, &t);          /* Y3 = L*(T - X3) (1) */
+    satp_fe_sub_m1_tight(&r->y, &r->y, &s);  /* Y3 = L*(T - X3) - S^2 (2) */
 
     SECP256K1_GEJ_VERIFY(r);
 }
@@ -948,7 +948,7 @@ static int secp256k1_ge_is_in_correct_subgroup(const secp256k1_ge *ge) {
 
 SECP256K1_INLINE static int secp256k1_ge_impl_x_on_curve_var(const secp256k1_fe *x) {
     secp256k1_fe c;
-    bk_curve_rhs(&c, x);
+    satp_curve_rhs(&c, x);
     return secp256k1_fe_is_square_var(&c);
 }
 static int secp256k1_ge_x_on_curve_var(const secp256k1_fe *x) {
@@ -977,7 +977,7 @@ SECP256K1_INLINE static int secp256k1_ge_impl_x_frac_on_curve_var(const secp256k
         secp256k1_fe_negate(&u, &u, 3); /* (4) */
         secp256k1_fe_add(&r, &u);      /* r = xd*xn^3 - 3*xn*xd^3 (5) */
         secp256k1_fe_sqr(&t, &t);      /* t = xd^4 */
-        secp256k1_fe_mul(&t, &t, &bk_fe_const_b); /* t = B*xd^4 */
+        secp256k1_fe_mul(&t, &t, &satp_fe_const_b); /* t = B*xd^4 */
         secp256k1_fe_add(&r, &t);
     }
     return secp256k1_fe_is_square_var(&r);
@@ -988,10 +988,10 @@ static int secp256k1_ge_x_frac_on_curve_var(const secp256k1_fe *xn, const secp25
     return secp256k1_ge_impl_x_frac_on_curve_var(xn, xd);
 }
 
-#if BK_SPARE_BITS > 1
-/* The internal 2*BK_FE_BYTES-byte point format (opaque pubkeys, musig and
+#if SATP_SPARE_BITS > 1
+/* The internal 2*SATP_FE_BYTES-byte point format (opaque pubkeys, musig and
  * silent payments data) is big-endian x || y. Storage structs are wider than
- * 2*BK_FE_BYTES here (66-byte elements in 72-byte or 68-byte storage). */
+ * 2*SATP_FE_BYTES here (66-byte elements in 72-byte or 68-byte storage). */
 SECP256K1_INLINE static void secp256k1_ge_impl_to_bytes(unsigned char *buf, const secp256k1_ge *a) {
     secp256k1_fe x, y;
     VERIFY_CHECK(!a->infinity);
@@ -1000,7 +1000,7 @@ SECP256K1_INLINE static void secp256k1_ge_impl_to_bytes(unsigned char *buf, cons
     secp256k1_fe_normalize(&x);
     secp256k1_fe_normalize(&y);
     secp256k1_fe_get_bytes(buf, &x);
-    secp256k1_fe_get_bytes(buf + BK_FE_BYTES, &y);
+    secp256k1_fe_get_bytes(buf + SATP_FE_BYTES, &y);
 }
 static void secp256k1_ge_to_bytes(unsigned char *buf, const secp256k1_ge *a) {
     SECP256K1_GE_VERIFY(a);
@@ -1010,7 +1010,7 @@ static void secp256k1_ge_to_bytes(unsigned char *buf, const secp256k1_ge *a) {
 SECP256K1_INLINE static void secp256k1_ge_impl_from_bytes(secp256k1_ge *r, const unsigned char *buf) {
     /* The bytes came from ge_to_bytes, so both coordinates are below p. */
     int ret = secp256k1_fe_set_bytes_limit(&r->x, buf);
-    ret &= secp256k1_fe_set_bytes_limit(&r->y, buf + BK_FE_BYTES);
+    ret &= secp256k1_fe_set_bytes_limit(&r->y, buf + SATP_FE_BYTES);
     VERIFY_CHECK(ret);
     (void)ret;
     r->infinity = 0;
@@ -1020,8 +1020,8 @@ static void secp256k1_ge_from_bytes(secp256k1_ge *r, const unsigned char *buf) {
     SECP256K1_GE_VERIFY(r);
 }
 
-static int bk_ge_from_bytes_checked(secp256k1_ge *r, const unsigned char *buf) {
-    if (!secp256k1_fe_set_bytes_limit(&r->x, buf) || !secp256k1_fe_set_bytes_limit(&r->y, buf + BK_FE_BYTES)) {
+static int satp_ge_from_bytes_checked(secp256k1_ge *r, const unsigned char *buf) {
+    if (!secp256k1_fe_set_bytes_limit(&r->x, buf) || !secp256k1_fe_set_bytes_limit(&r->y, buf + SATP_FE_BYTES)) {
         return 0;
     }
     r->infinity = 0;
@@ -1032,11 +1032,11 @@ static int bk_ge_from_bytes_checked(secp256k1_ge *r, const unsigned char *buf) {
 SECP256K1_INLINE static void secp256k1_ge_impl_to_bytes(unsigned char *buf, const secp256k1_ge *a) {
     secp256k1_ge_storage s;
 
-    /* We require that secp256k1_ge_storage has no padding (exactly 2 * BK_FE_BYTES). */
-    STATIC_ASSERT(sizeof(secp256k1_ge_storage) == 2 * BK_FE_BYTES);
+    /* We require that secp256k1_ge_storage has no padding (exactly 2 * SATP_FE_BYTES). */
+    STATIC_ASSERT(sizeof(secp256k1_ge_storage) == 2 * SATP_FE_BYTES);
     VERIFY_CHECK(!a->infinity);
     secp256k1_ge_to_storage(&s, a);
-    memcpy(buf, &s, 2 * BK_FE_BYTES);
+    memcpy(buf, &s, 2 * SATP_FE_BYTES);
 }
 static void secp256k1_ge_to_bytes(unsigned char *buf, const secp256k1_ge *a) {
     SECP256K1_GE_VERIFY(a);
@@ -1046,8 +1046,8 @@ static void secp256k1_ge_to_bytes(unsigned char *buf, const secp256k1_ge *a) {
 SECP256K1_INLINE static void secp256k1_ge_impl_from_bytes(secp256k1_ge *r, const unsigned char *buf) {
     secp256k1_ge_storage s;
 
-    STATIC_ASSERT(sizeof(secp256k1_ge_storage) == 2 * BK_FE_BYTES);
-    memcpy(&s, buf, 2 * BK_FE_BYTES);
+    STATIC_ASSERT(sizeof(secp256k1_ge_storage) == 2 * SATP_FE_BYTES);
+    memcpy(&s, buf, 2 * SATP_FE_BYTES);
     secp256k1_ge_from_storage(r, &s);
 }
 static void secp256k1_ge_from_bytes(secp256k1_ge *r, const unsigned char *buf) {
@@ -1055,12 +1055,12 @@ static void secp256k1_ge_from_bytes(secp256k1_ge *r, const unsigned char *buf) {
     SECP256K1_GE_VERIFY(r);
 }
 
-static int bk_ge_from_bytes_checked(secp256k1_ge *r, const unsigned char *buf) {
+static int satp_ge_from_bytes_checked(secp256k1_ge *r, const unsigned char *buf) {
     secp256k1_ge_storage s;
 
-    STATIC_ASSERT(sizeof(secp256k1_ge_storage) == 2 * BK_FE_BYTES);
-    memcpy(&s, buf, 2 * BK_FE_BYTES);
-    if (!bk_fe_from_storage_checked(&r->x, &s.x) || !bk_fe_from_storage_checked(&r->y, &s.y)) {
+    STATIC_ASSERT(sizeof(secp256k1_ge_storage) == 2 * SATP_FE_BYTES);
+    memcpy(&s, buf, 2 * SATP_FE_BYTES);
+    if (!satp_fe_from_storage_checked(&r->x, &s.x) || !satp_fe_from_storage_checked(&r->y, &s.y)) {
         return 0;
     }
     r->infinity = 0;
@@ -1071,7 +1071,7 @@ static int bk_ge_from_bytes_checked(secp256k1_ge *r, const unsigned char *buf) {
 
 SECP256K1_INLINE static void secp256k1_ge_impl_to_bytes_ext(unsigned char *data, const secp256k1_ge *ge) {
     if (ge->infinity) {
-        memset(data, 0, 2 * BK_FE_BYTES);
+        memset(data, 0, 2 * SATP_FE_BYTES);
     } else {
         secp256k1_ge_to_bytes(data, ge);
     }
@@ -1082,7 +1082,7 @@ static void secp256k1_ge_to_bytes_ext(unsigned char *data, const secp256k1_ge *g
 }
 
 SECP256K1_INLINE static void secp256k1_ge_impl_from_bytes_ext(secp256k1_ge *ge, const unsigned char *data) {
-    static const unsigned char zeros[2 * BK_FE_BYTES] = { 0 };
+    static const unsigned char zeros[2 * SATP_FE_BYTES] = { 0 };
     if (memcmp(data, zeros, sizeof(zeros)) == 0) {
         secp256k1_ge_set_infinity(ge);
     } else {

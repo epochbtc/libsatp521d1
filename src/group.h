@@ -6,12 +6,12 @@
 
 #ifndef SECP256K1_GROUP_H
 #define SECP256K1_GROUP_H
-#define BK_GROUP_H
+#define SATP_GROUP_H
 
 #include "field.h"
 
-/** A group element in affine coordinates on the curve y^2 = x^3 + BK_B,
- *  or occasionally on an isomorphic curve of the form y^2 = x^3 + BK_B*t^6.
+/** A group element in affine coordinates on the curve y^2 = x^3 + SATP_B,
+ *  or occasionally on an isomorphic curve of the form y^2 = x^3 + SATP_B*t^6.
  */
 typedef struct {
     secp256k1_fe x;
@@ -27,7 +27,7 @@ typedef struct {
     int infinity; /* whether this represents the point at infinity */
 } secp256k1_gej;
 
-#define SECP256K1_GEJ_CONST_INFINITY {BK_FE_CONST_ZERO, BK_FE_CONST_ZERO, BK_FE_CONST_ZERO, 1}
+#define SECP256K1_GEJ_CONST_INFINITY {SATP_FE_CONST_ZERO, SATP_FE_CONST_ZERO, SATP_FE_CONST_ZERO, 1}
 
 
 typedef struct {
@@ -177,19 +177,19 @@ static void secp256k1_ge_storage_cmov(secp256k1_ge_storage *r, const secp256k1_g
 /** Rescale a jacobian point by b which must be non-zero. Constant-time. */
 static void secp256k1_gej_rescale(secp256k1_gej *r, const secp256k1_fe *b);
 
-/** Convert a group element that is not infinity to a (2 * BK_FE_BYTES)-byte array.
+/** Convert a group element that is not infinity to a (2 * SATP_FE_BYTES)-byte array.
  *  The output array is platform-dependent. */
 static void secp256k1_ge_to_bytes(unsigned char *buf, const secp256k1_ge *a);
 
-/** Convert a (2 * BK_FE_BYTES)-byte array into a group element. This function assumes
+/** Convert a (2 * SATP_FE_BYTES)-byte array into a group element. This function assumes
  *  that the provided buffer correctly encodes a group element. */
 static void secp256k1_ge_from_bytes(secp256k1_ge *r, const unsigned char *buf);
 
-/** Convert a group element (that is allowed to be infinity) to a (2 * BK_FE_BYTES)-byte
+/** Convert a group element (that is allowed to be infinity) to a (2 * SATP_FE_BYTES)-byte
  *  array. The output array is platform-dependent. */
 static void secp256k1_ge_to_bytes_ext(unsigned char *data, const secp256k1_ge *ge);
 
-/** Convert a (2 * BK_FE_BYTES)-byte array into a group element. This function assumes
+/** Convert a (2 * SATP_FE_BYTES)-byte array into a group element. This function assumes
  *  that the provided buffer is the output of secp256k1_ge_to_bytes_ext. */
 static void secp256k1_ge_from_bytes_ext(secp256k1_ge *ge, const unsigned char *data);
 

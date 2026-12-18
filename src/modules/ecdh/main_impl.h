@@ -5,21 +5,21 @@
  * file COPYING or https://www.opensource.org/licenses/mit-license.php.*
  ***********************************************************************/
 
-#ifndef BK_MODULE_ECDH_MAIN_H
-#define BK_MODULE_ECDH_MAIN_H
+#ifndef SATP_MODULE_ECDH_MAIN_H
+#define SATP_MODULE_ECDH_MAIN_H
 
-#if BK_CURVE == 521
+#if SATP_CURVE == 521
 #include "../../../include/satp521d1_ecdh.h"
-#define BK_ECDH_HASH_FUNCTION satp521d1_ecdh_hash_function
+#define SATP_ECDH_HASH_FUNCTION satp521d1_ecdh_hash_function
 #else
-#error "ecdh requires BK_CURVE 521"
+#error "ecdh requires SATP_CURVE 521"
 #endif
 
 /* SHA-512 of the compressed point (64-byte output). The public name follows
  * the hash. The internal names keep "sha256" so the code below is shared. */
 #define ecdh_hash_function_sha256_impl ecdh_hash_function_sha512_impl
 #define ecdh_hash_function_sha256 ecdh_hash_function_sha512
-#define BK_ECDH_HASH_FN_PUBLIC BK_FN(ecdh_hash_function_sha512)
+#define SATP_ECDH_HASH_FN_PUBLIC SATP_FN(ecdh_hash_function_sha512)
 
 static int ecdh_hash_function_sha256_impl(
     const secp256k1_hash_ctx *hash_ctx,
@@ -28,20 +28,20 @@ static int ecdh_hash_function_sha256_impl(
     const unsigned char *y,
     void *data
 ) {
-    unsigned char comp[BK_L];
-    bk_sha512 sha;
+    unsigned char comp[SATP_L];
+    satp_sha512 sha;
     (void)hash_ctx;
     (void)data;
 
     /* Hash the bip-bk-curves compressed public key encoding (x big-endian
      * with y parity in bit 7 of byte 0). */
-    memcpy(comp, x, BK_L);
-    comp[0] = (unsigned char)((comp[0] & 0x7f) | ((y[BK_L - 1] & 0x01) << 7));
+    memcpy(comp, x, SATP_L);
+    comp[0] = (unsigned char)((comp[0] & 0x7f) | ((y[SATP_L - 1] & 0x01) << 7));
 
-    bk_sha512_initialize(&sha);
-    bk_sha512_write(&sha, comp, BK_L);
-    bk_sha512_finalize(&sha, output);
-    bk_sha512_clear(&sha);
+    satp_sha512_initialize(&sha);
+    satp_sha512_write(&sha, comp, SATP_L);
+    satp_sha512_finalize(&sha, output);
+    satp_sha512_clear(&sha);
     secp256k1_memclear_explicit(comp, sizeof(comp));
 
     return 1;
@@ -54,19 +54,19 @@ static int ecdh_hash_function_sha256(
     void *data
 ) {
     return ecdh_hash_function_sha256_impl(
-        secp256k1_get_hash_context(BK_FN(context_static)), output, x, y, data
+        secp256k1_get_hash_context(SATP_FN(context_static)), output, x, y, data
     );
 }
 
-const BK_ECDH_HASH_FUNCTION BK_ECDH_HASH_FN_PUBLIC = ecdh_hash_function_sha256;
-const BK_ECDH_HASH_FUNCTION BK_FN(ecdh_hash_function_default) = ecdh_hash_function_sha256;
+const SATP_ECDH_HASH_FUNCTION SATP_ECDH_HASH_FN_PUBLIC = ecdh_hash_function_sha256;
+const SATP_ECDH_HASH_FUNCTION SATP_FN(ecdh_hash_function_default) = ecdh_hash_function_sha256;
 
-int BK_FN(ecdh)(
-    const BK_CONTEXT *ctx,
+int SATP_FN(ecdh)(
+    const SATP_CONTEXT *ctx,
     unsigned char *output,
-    const BK_PUBKEY *point,
+    const SATP_PUBKEY *point,
     const unsigned char *scalar,
-    BK_ECDH_HASH_FUNCTION hashfp,
+    SATP_ECDH_HASH_FUNCTION hashfp,
     void *data
 ) {
     int ret = 0;
@@ -74,8 +74,8 @@ int BK_FN(ecdh)(
     secp256k1_gej res;
     secp256k1_ge pt;
     secp256k1_scalar s;
-    unsigned char x[BK_L];
-    unsigned char y[BK_L];
+    unsigned char x[SATP_L];
+    unsigned char y[SATP_L];
 
     VERIFY_CHECK(ctx != NULL);
     ARG_CHECK(output != NULL);
@@ -99,7 +99,7 @@ int BK_FN(ecdh)(
     secp256k1_fe_get_bytes(x, &pt.x);
     secp256k1_fe_get_bytes(y, &pt.y);
 
-    if (hashfp == NULL || hashfp == BK_ECDH_HASH_FN_PUBLIC) {
+    if (hashfp == NULL || hashfp == SATP_ECDH_HASH_FN_PUBLIC) {
         /* Use ctx-aware function by default. */
         ret = ecdh_hash_function_sha256_impl(secp256k1_get_hash_context(ctx), output, x, y, data);
     } else {
@@ -115,4 +115,4 @@ int BK_FN(ecdh)(
     return !!ret & !overflow;
 }
 
-#endif /* BK_MODULE_ECDH_MAIN_H */
+#endif /* SATP_MODULE_ECDH_MAIN_H */

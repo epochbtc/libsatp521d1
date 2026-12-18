@@ -48,12 +48,12 @@ static int secp256k1_fe_sqrt(secp256k1_fe * SECP256K1_RESTRICT r, const secp256k
     SECP256K1_FE_VERIFY(a);
     SECP256K1_FE_VERIFY_MAGNITUDE(a, 8);
 
-    /** (p+1)/4 = (2^ONES - 1) * 2^LOWBITS + LOW; see bk_fe_pow_schedule. */
-    bk_fe_pow_schedule(r, a, BK_FE_POW_SQRT_ONES, BK_FE_POW_SQRT_LOWBITS, BK_FE_POW_SQRT_LOW);
+    /** (p+1)/4 = (2^ONES - 1) * 2^LOWBITS + LOW; see satp_fe_pow_schedule. */
+    satp_fe_pow_schedule(r, a, SATP_FE_POW_SQRT_ONES, SATP_FE_POW_SQRT_LOWBITS, SATP_FE_POW_SQRT_LOW);
 
     /* Check that a square root was actually calculated */
 
-    bk_fe_sqr_low(&t1, r);
+    satp_fe_sqr_low(&t1, r);
     ret = secp256k1_fe_equal(&t1, a);
 
 #ifdef VERIFY
@@ -427,26 +427,26 @@ SECP256K1_INLINE static void secp256k1_fe_mul_3_half(secp256k1_fe *r) {
 
 /* Fast multiplication covering two bound regimes:
  *  (1) a[0..N-2] <= M+256, a[N-1] <= 2*TOPM; b[0..N-2] <= 15*M+256, b[N-1] <= 15*TOPM+256
- *  (2) a[0..N-2] <= 5*M/2+256, a[N-1] <= 5*TOPM/2+256; b[0..N-2] <= 5*M+768, b[N-1] <= 5*TOPM+3*BK_FE_FRESH_TOP_EXCESS
+ *  (2) a[0..N-2] <= 5*M/2+256, a[N-1] <= 5*TOPM/2+256; b[0..N-2] <= 5*M+768, b[N-1] <= 5*TOPM+3*SATP_FE_FRESH_TOP_EXCESS
  * r must not alias b. */
-SECP256K1_INLINE static void bk_fe_mul_low(secp256k1_fe *r, const secp256k1_fe *a, const secp256k1_fe * SECP256K1_RESTRICT b) {
-#ifdef BK_FE_HAS_MUL_LOW
+SECP256K1_INLINE static void satp_fe_mul_low(secp256k1_fe *r, const secp256k1_fe *a, const secp256k1_fe * SECP256K1_RESTRICT b) {
+#ifdef SATP_FE_HAS_MUL_LOW
 #ifdef VERIFY
     {
         int i, r1 = 1, r2 = 1;
         VERIFY_CHECK(r != b);
         SECP256K1_FE_VERIFY(a);
         SECP256K1_FE_VERIFY(b);
-        for (i = 0; i < BK_FE_N - 1; i++) {
-            if (a->n[i] > BK_FE_M + 256 || b->n[i] > 15 * BK_FE_M + 256) r1 = 0;
-            if (a->n[i] > (5 * BK_FE_M) / 2 + 256 || b->n[i] > 5 * BK_FE_M + 768) r2 = 0;
+        for (i = 0; i < SATP_FE_N - 1; i++) {
+            if (a->n[i] > SATP_FE_M + 256 || b->n[i] > 15 * SATP_FE_M + 256) r1 = 0;
+            if (a->n[i] > (5 * SATP_FE_M) / 2 + 256 || b->n[i] > 5 * SATP_FE_M + 768) r2 = 0;
         }
-        if (a->n[BK_FE_N - 1] > 2 * BK_FE_TOPM || b->n[BK_FE_N - 1] > 15 * BK_FE_TOPM + 256) r1 = 0;
-        if (a->n[BK_FE_N - 1] > (5 * BK_FE_TOPM) / 2 + 256 || b->n[BK_FE_N - 1] > 5 * BK_FE_TOPM + 3 * BK_FE_FRESH_TOP_EXCESS) r2 = 0;
+        if (a->n[SATP_FE_N - 1] > 2 * SATP_FE_TOPM || b->n[SATP_FE_N - 1] > 15 * SATP_FE_TOPM + 256) r1 = 0;
+        if (a->n[SATP_FE_N - 1] > (5 * SATP_FE_TOPM) / 2 + 256 || b->n[SATP_FE_N - 1] > 5 * SATP_FE_TOPM + 3 * SATP_FE_FRESH_TOP_EXCESS) r2 = 0;
         VERIFY_CHECK(r1 || r2);
     }
 #endif
-    bk_fe_mul_low_inner(r, a, b);
+    satp_fe_mul_low_inner(r, a, b);
 #ifdef VERIFY
     r->magnitude = 1;
     r->normalized = 0;
@@ -459,19 +459,19 @@ SECP256K1_INLINE static void bk_fe_mul_low(secp256k1_fe *r, const secp256k1_fe *
 
 /* Fast squaring for low-magnitude inputs (limbs <= 3*M+256, top <= 4*TOPM;
  * covers all mag <= 1 inputs, fe_mul_3_half of mag <= 1, and tight-sub r->y). */
-SECP256K1_INLINE static void bk_fe_sqr_low(secp256k1_fe *r, const secp256k1_fe *a) {
-#ifdef BK_FE_HAS_SQR_LOW
+SECP256K1_INLINE static void satp_fe_sqr_low(secp256k1_fe *r, const secp256k1_fe *a) {
+#ifdef SATP_FE_HAS_SQR_LOW
 #ifdef VERIFY
     {
         int i;
         SECP256K1_FE_VERIFY(a);
-        for (i = 0; i < BK_FE_N - 1; i++) {
-            VERIFY_CHECK(a->n[i] <= 3 * BK_FE_M + 256);
+        for (i = 0; i < SATP_FE_N - 1; i++) {
+            VERIFY_CHECK(a->n[i] <= 3 * SATP_FE_M + 256);
         }
-        VERIFY_CHECK(a->n[BK_FE_N - 1] <= 4 * BK_FE_TOPM);
+        VERIFY_CHECK(a->n[SATP_FE_N - 1] <= 4 * SATP_FE_TOPM);
     }
 #endif
-    bk_fe_sqr_low_inner(r, a);
+    satp_fe_sqr_low_inner(r, a);
 #ifdef VERIFY
     r->magnitude = 1;
     r->normalized = 0;
@@ -482,19 +482,19 @@ SECP256K1_INLINE static void bk_fe_sqr_low(secp256k1_fe *r, const secp256k1_fe *
 #endif
 }
 
-SECP256K1_INLINE static void bk_fe_sqr_n(secp256k1_fe *r, int n) {
+SECP256K1_INLINE static void satp_fe_sqr_n(secp256k1_fe *r, int n) {
 #ifdef VERIFY
     {
         int i;
         VERIFY_CHECK(n >= 1);
         SECP256K1_FE_VERIFY(r);
-        for (i = 0; i < BK_FE_N - 1; i++) {
-            VERIFY_CHECK(r->n[i] <= 3 * BK_FE_M + 256);
+        for (i = 0; i < SATP_FE_N - 1; i++) {
+            VERIFY_CHECK(r->n[i] <= 3 * SATP_FE_M + 256);
         }
-        VERIFY_CHECK(r->n[BK_FE_N - 1] <= 4 * BK_FE_TOPM);
+        VERIFY_CHECK(r->n[SATP_FE_N - 1] <= 4 * SATP_FE_TOPM);
     }
 #endif
-    bk_fe_sqr_n_inner(r, n);
+    satp_fe_sqr_n_inner(r, n);
 #ifdef VERIFY
     r->magnitude = 1;
     r->normalized = 0;
@@ -503,7 +503,7 @@ SECP256K1_INLINE static void bk_fe_sqr_n(secp256k1_fe *r, int n) {
 }
 
 static int secp256k1_fe_impl_from_storage_checked(secp256k1_fe *r, const secp256k1_fe_storage *a);
-SECP256K1_INLINE static int bk_fe_from_storage_checked(secp256k1_fe *r, const secp256k1_fe_storage *a) {
+SECP256K1_INLINE static int satp_fe_from_storage_checked(secp256k1_fe *r, const secp256k1_fe_storage *a) {
     if (!secp256k1_fe_impl_from_storage_checked(r, a)) {
         return 0;
     }
@@ -515,8 +515,8 @@ SECP256K1_INLINE static int bk_fe_from_storage_checked(secp256k1_fe *r, const se
     return 1;
 }
 
-SECP256K1_INLINE static void bk_fe_sub_m1_tight(secp256k1_fe *r, const secp256k1_fe *a, const secp256k1_fe *b) {
-#ifdef BK_FE_HAS_TIGHT_OPS
+SECP256K1_INLINE static void satp_fe_sub_m1_tight(secp256k1_fe *r, const secp256k1_fe *a, const secp256k1_fe *b) {
+#ifdef SATP_FE_HAS_TIGHT_OPS
 #ifdef VERIFY
     int mag = a->magnitude + 1;
     {
@@ -525,13 +525,13 @@ SECP256K1_INLINE static void bk_fe_sub_m1_tight(secp256k1_fe *r, const secp256k1
         SECP256K1_FE_VERIFY(a);
         SECP256K1_FE_VERIFY(b);
         VERIFY_CHECK(mag <= 32);
-        for (i = 0; i < BK_FE_N - 1; i++) {
-            VERIFY_CHECK(b->n[i] <= BK_FE_M + 256);
+        for (i = 0; i < SATP_FE_N - 1; i++) {
+            VERIFY_CHECK(b->n[i] <= SATP_FE_M + 256);
         }
-        VERIFY_CHECK(b->n[BK_FE_N - 1] <= BK_FE_TOPM + BK_FE_FRESH_TOP_EXCESS);
+        VERIFY_CHECK(b->n[SATP_FE_N - 1] <= SATP_FE_TOPM + SATP_FE_FRESH_TOP_EXCESS);
     }
 #endif
-    bk_fe_impl_sub_m1_tight(r, a, b);
+    satp_fe_impl_sub_m1_tight(r, a, b);
 #ifdef VERIFY
     r->magnitude = mag;
     r->normalized = 0;
@@ -542,19 +542,19 @@ SECP256K1_INLINE static void bk_fe_sub_m1_tight(secp256k1_fe *r, const secp256k1
 #endif
 }
 
-SECP256K1_INLINE static void bk_fe_neg_m1_tight(secp256k1_fe *r, const secp256k1_fe *a) {
-#ifdef BK_FE_HAS_TIGHT_OPS
+SECP256K1_INLINE static void satp_fe_neg_m1_tight(secp256k1_fe *r, const secp256k1_fe *a) {
+#ifdef SATP_FE_HAS_TIGHT_OPS
 #ifdef VERIFY
     {
         int i;
         SECP256K1_FE_VERIFY(a);
-        for (i = 0; i < BK_FE_N - 1; i++) {
-            VERIFY_CHECK(a->n[i] <= BK_FE_M + 256);
+        for (i = 0; i < SATP_FE_N - 1; i++) {
+            VERIFY_CHECK(a->n[i] <= SATP_FE_M + 256);
         }
-        VERIFY_CHECK(a->n[BK_FE_N - 1] <= BK_FE_TOPM + BK_FE_FRESH_TOP_EXCESS);
+        VERIFY_CHECK(a->n[SATP_FE_N - 1] <= SATP_FE_TOPM + SATP_FE_FRESH_TOP_EXCESS);
     }
 #endif
-    bk_fe_impl_neg_m1_tight(r, a);
+    satp_fe_impl_neg_m1_tight(r, a);
 #ifdef VERIFY
     r->magnitude = 1;
     r->normalized = 0;
@@ -565,22 +565,22 @@ SECP256K1_INLINE static void bk_fe_neg_m1_tight(secp256k1_fe *r, const secp256k1
 #endif
 }
 
-SECP256K1_INLINE static void bk_fe_double_x_t(secp256k1_fe *rx, secp256k1_fe *t) {
-#ifdef BK_FE_HAS_TIGHT_OPS
+SECP256K1_INLINE static void satp_fe_double_x_t(secp256k1_fe *rx, secp256k1_fe *t) {
+#ifdef SATP_FE_HAS_TIGHT_OPS
 #ifdef VERIFY
     {
         int i;
         SECP256K1_FE_VERIFY(rx);
         SECP256K1_FE_VERIFY(t);
-        for (i = 0; i < BK_FE_N - 1; i++) {
-            VERIFY_CHECK(rx->n[i] <= BK_FE_M + 256);
-            VERIFY_CHECK(t->n[i] <= BK_FE_M + 256);
+        for (i = 0; i < SATP_FE_N - 1; i++) {
+            VERIFY_CHECK(rx->n[i] <= SATP_FE_M + 256);
+            VERIFY_CHECK(t->n[i] <= SATP_FE_M + 256);
         }
-        VERIFY_CHECK(rx->n[BK_FE_N - 1] <= BK_FE_TOPM + BK_FE_FRESH_TOP_EXCESS);
-        VERIFY_CHECK(t->n[BK_FE_N - 1] <= BK_FE_TOPM + BK_FE_FRESH_TOP_EXCESS);
+        VERIFY_CHECK(rx->n[SATP_FE_N - 1] <= SATP_FE_TOPM + SATP_FE_FRESH_TOP_EXCESS);
+        VERIFY_CHECK(t->n[SATP_FE_N - 1] <= SATP_FE_TOPM + SATP_FE_FRESH_TOP_EXCESS);
     }
 #endif
-    bk_fe_impl_double_x_t(rx, t);
+    satp_fe_impl_double_x_t(rx, t);
 #ifdef VERIFY
     rx->magnitude = 1;
     rx->normalized = 0;

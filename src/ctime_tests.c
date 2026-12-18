@@ -5,7 +5,7 @@
  ***********************************************************************/
 
 /* Constant-time verification harness for satp521d1 using Valgrind memcheck
- * or MemorySanitizer (via upstream's checkmem.h). Compile with -DBK_CURVE=521
+ * or MemorySanitizer (via upstream's checkmem.h). Compile with -DSATP_CURVE=521
  * and -DVALGRIND (or -fsanitize=memory), then run under
  * valgrind --error-exitcode=42. */
 
@@ -13,21 +13,21 @@
 #include <stdlib.h>
 #include <string.h>
 
-#include "bk_impl.h"
+#include "satp521d1_impl.h"
 
 #if !SECP256K1_CHECKMEM_ENABLED
 #  error "This tool cannot be compiled without memory-checking interface (valgrind or msan)"
 #endif
 
 static void run_modinv_ctime_tests(void) {
-    unsigned char buf[BK_FE_BYTES];
+    unsigned char buf[SATP_FE_BYTES];
     secp256k1_fe a, inv, prod, one;
     int i, ok;
 
-    for (i = 0; i < BK_FE_BYTES; i++) {
+    for (i = 0; i < SATP_FE_BYTES; i++) {
         buf[i] = (unsigned char)(i + 65);
     }
-    buf[0] &= (unsigned char)(0x7f >> BK_SPARE_BITS);
+    buf[0] &= (unsigned char)(0x7f >> SATP_SPARE_BITS);
     ok = secp256k1_fe_set_bytes_limit(&a, buf);
     CHECK(ok);
 
@@ -51,15 +51,15 @@ static void run_modinv_ctime_tests(void) {
 #if defined(SECP256K1_WIDEMUL_INT128)
     {
         static const secp256k1_modinv64_modinfo modinfo_n = {
-            {BK_MODINV64_N},
-            BK_MODINV64_N_INV62
+            {SATP_MODINV64_N},
+            SATP_MODINV64_N_INV62
         };
         secp256k1_modinv64_signed62 x, orig;
         memset(&orig, 0, sizeof(orig));
-        for (i = 0; i < BK_MODINV64_LIMBS - 1; i++) {
+        for (i = 0; i < SATP_MODINV64_LIMBS - 1; i++) {
             orig.v[i] = (int64_t)(0x123456789abcdef1ULL + (uint64_t)i * 0x1010101010101ULL) & (int64_t)(UINT64_MAX >> 2);
         }
-        orig.v[BK_MODINV64_LIMBS - 1] = modinfo_n.modulus.v[BK_MODINV64_LIMBS - 1] >> 1;
+        orig.v[SATP_MODINV64_LIMBS - 1] = modinfo_n.modulus.v[SATP_MODINV64_LIMBS - 1] >> 1;
         x = orig;
         SECP256K1_CHECKMEM_UNDEFINE(&x, sizeof(x));
         secp256k1_modinv64(&x, &modinfo_n);
@@ -70,15 +70,15 @@ static void run_modinv_ctime_tests(void) {
 #elif defined(SECP256K1_WIDEMUL_INT64)
     {
         static const secp256k1_modinv32_modinfo modinfo_n = {
-            {BK_MODINV32_N},
-            BK_MODINV32_N_INV30
+            {SATP_MODINV32_N},
+            SATP_MODINV32_N_INV30
         };
         secp256k1_modinv32_signed30 x, orig;
         memset(&orig, 0, sizeof(orig));
-        for (i = 0; i < BK_MODINV32_LIMBS - 1; i++) {
+        for (i = 0; i < SATP_MODINV32_LIMBS - 1; i++) {
             orig.v[i] = (int32_t)(0x12345679UL + (uint32_t)i * 0x01010101UL) & (int32_t)(UINT32_MAX >> 2);
         }
-        orig.v[BK_MODINV32_LIMBS - 1] = modinfo_n.modulus.v[BK_MODINV32_LIMBS - 1] >> 1;
+        orig.v[SATP_MODINV32_LIMBS - 1] = modinfo_n.modulus.v[SATP_MODINV32_LIMBS - 1] >> 1;
         x = orig;
         SECP256K1_CHECKMEM_UNDEFINE(&x, sizeof(x));
         secp256k1_modinv32(&x, &modinfo_n);
@@ -90,17 +90,17 @@ static void run_modinv_ctime_tests(void) {
 }
 
 static void run_field_scalar_ctime_tests(void) {
-    unsigned char buf[BK_FE_BYTES], buf2[BK_FE_BYTES];
+    unsigned char buf[SATP_FE_BYTES], buf2[SATP_FE_BYTES];
     secp256k1_fe fe;
     secp256k1_scalar a, b, r, r1, r2;
     int i, ok, over, flag, low;
 
-    for (i = 0; i < BK_FE_BYTES; i++) {
+    for (i = 0; i < SATP_FE_BYTES; i++) {
         buf[i] = (unsigned char)(i + 17);
         buf2[i] = (unsigned char)(255 - i);
     }
-    buf[0] &= (unsigned char)(0x7f >> BK_SPARE_BITS);
-    buf2[0] &= (unsigned char)(0x7f >> BK_SPARE_BITS);
+    buf[0] &= (unsigned char)(0x7f >> SATP_SPARE_BITS);
+    buf2[0] &= (unsigned char)(0x7f >> SATP_SPARE_BITS);
 
     /* Constant-time field parsing (set_bytes_limit and set_bytes_mod),
      * including inputs with top bit set (>= p). */
@@ -112,7 +112,7 @@ static void run_field_scalar_ctime_tests(void) {
     SECP256K1_CHECKMEM_DEFINE(&fe, sizeof(fe));
     SECP256K1_CHECKMEM_DEFINE(buf, sizeof(buf));
     {
-        unsigned char over_buf[BK_FE_BYTES];
+        unsigned char over_buf[SATP_FE_BYTES];
         memset(over_buf, 0xff, sizeof(over_buf));
         SECP256K1_CHECKMEM_UNDEFINE(over_buf, sizeof(over_buf));
         ok = secp256k1_fe_set_bytes_limit(&fe, over_buf);
@@ -125,7 +125,7 @@ static void run_field_scalar_ctime_tests(void) {
     /* Constant-time group byte serialization (non-infinity). */
     {
         secp256k1_ge pt = secp256k1_ge_const_g, out;
-        unsigned char gbuf[2 * BK_FE_BYTES];
+        unsigned char gbuf[2 * SATP_FE_BYTES];
         SECP256K1_CHECKMEM_UNDEFINE(&pt.x, sizeof(pt.x));
         SECP256K1_CHECKMEM_UNDEFINE(&pt.y, sizeof(pt.y));
         secp256k1_ge_to_bytes(gbuf, &pt);
@@ -144,7 +144,7 @@ static void run_field_scalar_ctime_tests(void) {
     secp256k1_scalar_negate(&r, &a);
     /* Intentionally derive flag from undefined buf so bit 0 is secret while
      * bits 1..31 are defined 0, testing CT behavior of cond_negate/cadd_bit. */
-    flag = (int)(buf[BK_FE_BYTES - 1] & 1);
+    flag = (int)(buf[SATP_FE_BYTES - 1] & 1);
     secp256k1_scalar_cond_negate(&r, flag);
     secp256k1_scalar_half(&r, &a);
     secp256k1_scalar_set_int(&r, 1);
@@ -169,7 +169,7 @@ static void run_ecmult_ctime_tests(void) {
     secp256k1_hash_ctx hctx;
     secp256k1_ecmult_gen_context gen_ctx;
     unsigned char seed[32];
-    unsigned char buf[BK_FE_BYTES];
+    unsigned char buf[SATP_FE_BYTES];
     secp256k1_scalar k, zero;
     secp256k1_gej rj, refj, gj;
     secp256k1_ge rge, pub;
@@ -182,10 +182,10 @@ static void run_ecmult_ctime_tests(void) {
     for (i = 0; i < 32; i++) {
         seed[i] = (unsigned char)(i + 11);
     }
-    for (i = 0; i < BK_FE_BYTES; i++) {
+    for (i = 0; i < SATP_FE_BYTES; i++) {
         buf[i] = (unsigned char)(i + 31);
     }
-    buf[0] &= (unsigned char)(0x7f >> BK_SPARE_BITS);
+    buf[0] &= (unsigned char)(0x7f >> SATP_SPARE_BITS);
     secp256k1_scalar_set_bytes(&k, buf, NULL);
     secp256k1_scalar_set_int(&zero, 0);
 
@@ -242,35 +242,35 @@ static int ctime_nonce_retry(unsigned char *nonce, const unsigned char *msg, con
                              const unsigned char *algo16, void *data, unsigned int attempt) {
     (void)msg; (void)key; (void)algo16; (void)data;
     if (attempt == 0) {
-        memset(nonce, 0, BK_L);
+        memset(nonce, 0, SATP_L);
     } else if (attempt == 1) {
-        memset(nonce, 0xff, BK_L);
+        memset(nonce, 0xff, SATP_L);
     } else {
-        memset(nonce, 0, BK_L);
-        nonce[BK_L - 1] = 42;
+        memset(nonce, 0, SATP_L);
+        nonce[SATP_L - 1] = 42;
     }
-    SECP256K1_CHECKMEM_UNDEFINE(nonce, BK_L);
+    SECP256K1_CHECKMEM_UNDEFINE(nonce, SATP_L);
     return 1;
 }
 
 static void run_api_ctime_tests(void) {
-    BK_CONTEXT *ctx;
-    unsigned char key_src[BK_L], key_work[BK_L], tweak_src[BK_L], tweak_work[BK_L];
-    unsigned char msg[BK_L], seed[32], extra[32];
-    BK_PUBKEY pubkey;
-    BK_ECDSA_SIGNATURE sig;
+    SATP_CONTEXT *ctx;
+    unsigned char key_src[SATP_L], key_work[SATP_L], tweak_src[SATP_L], tweak_work[SATP_L];
+    unsigned char msg[SATP_L], seed[32], extra[32];
+    SATP_PUBKEY pubkey;
+    SATP_ECDSA_SIGNATURE sig;
     int i, ret;
 
-    ctx = BK_FN(context_create)(BK_FLAGS_TYPE_CONTEXT | BK_FLAGS_BIT_CONTEXT_DECLASSIFY);
+    ctx = SATP_FN(context_create)(SATP_FLAGS_TYPE_CONTEXT | SATP_FLAGS_BIT_CONTEXT_DECLASSIFY);
     CHECK(ctx != NULL);
 
-    for (i = 0; i < BK_L; i++) {
+    for (i = 0; i < SATP_L; i++) {
         key_src[i] = (unsigned char)(i + 65);
         tweak_src[i] = (unsigned char)(i + 17);
         msg[i] = (unsigned char)(i + 101);
     }
-    key_src[0] &= (unsigned char)(0x7f >> BK_SPARE_BITS);
-    tweak_src[0] &= (unsigned char)(0x7f >> BK_SPARE_BITS);
+    key_src[0] &= (unsigned char)(0x7f >> SATP_SPARE_BITS);
+    tweak_src[0] &= (unsigned char)(0x7f >> SATP_SPARE_BITS);
     for (i = 0; i < 32; i++) {
         seed[i] = (unsigned char)(i + 7);
         extra[i] = (unsigned char)(i + 41);
@@ -278,7 +278,7 @@ static void run_api_ctime_tests(void) {
 
     /* context_randomize with secret seed */
     SECP256K1_CHECKMEM_UNDEFINE(seed, sizeof(seed));
-    ret = BK_FN(context_randomize)(ctx, seed);
+    ret = SATP_FN(context_randomize)(ctx, seed);
     SECP256K1_CHECKMEM_DEFINE(seed, sizeof(seed));
     CHECK(ret == 1);
 
@@ -287,40 +287,40 @@ static void run_api_ctime_tests(void) {
      * (so both Valgrind and MSan see clean test setup). */
     memcpy(key_work, key_src, sizeof(key_work));
     SECP256K1_CHECKMEM_UNDEFINE(key_work, sizeof(key_work));
-    ret = BK_FN(ec_seckey_verify)(ctx, key_work);
+    ret = SATP_FN(ec_seckey_verify)(ctx, key_work);
     SECP256K1_CHECKMEM_DEFINE(&ret, sizeof(ret));
     CHECK(ret == 1);
 
     memset(key_work, 0, sizeof(key_work));
     SECP256K1_CHECKMEM_UNDEFINE(key_work, sizeof(key_work));
-    ret = BK_FN(ec_seckey_verify)(ctx, key_work);
+    ret = SATP_FN(ec_seckey_verify)(ctx, key_work);
     SECP256K1_CHECKMEM_DEFINE(&ret, sizeof(ret));
     CHECK(ret == 0);
 
     memset(key_work, 0xff, sizeof(key_work));
     SECP256K1_CHECKMEM_UNDEFINE(key_work, sizeof(key_work));
-    ret = BK_FN(ec_seckey_verify)(ctx, key_work);
+    ret = SATP_FN(ec_seckey_verify)(ctx, key_work);
     SECP256K1_CHECKMEM_DEFINE(&ret, sizeof(ret));
     CHECK(ret == 0);
 
     /* ec_pubkey_create with valid, zero, and overflow secret keys */
     memcpy(key_work, key_src, sizeof(key_work));
     SECP256K1_CHECKMEM_UNDEFINE(key_work, sizeof(key_work));
-    ret = BK_FN(ec_pubkey_create)(ctx, &pubkey, key_work);
+    ret = SATP_FN(ec_pubkey_create)(ctx, &pubkey, key_work);
     SECP256K1_CHECKMEM_DEFINE(&ret, sizeof(ret));
     SECP256K1_CHECKMEM_DEFINE(&pubkey, sizeof(pubkey));
     CHECK(ret == 1);
 
     memset(key_work, 0, sizeof(key_work));
     SECP256K1_CHECKMEM_UNDEFINE(key_work, sizeof(key_work));
-    ret = BK_FN(ec_pubkey_create)(ctx, &pubkey, key_work);
+    ret = SATP_FN(ec_pubkey_create)(ctx, &pubkey, key_work);
     SECP256K1_CHECKMEM_DEFINE(&ret, sizeof(ret));
     SECP256K1_CHECKMEM_DEFINE(&pubkey, sizeof(pubkey));
     CHECK(ret == 0);
 
     memset(key_work, 0xff, sizeof(key_work));
     SECP256K1_CHECKMEM_UNDEFINE(key_work, sizeof(key_work));
-    ret = BK_FN(ec_pubkey_create)(ctx, &pubkey, key_work);
+    ret = SATP_FN(ec_pubkey_create)(ctx, &pubkey, key_work);
     SECP256K1_CHECKMEM_DEFINE(&ret, sizeof(ret));
     SECP256K1_CHECKMEM_DEFINE(&pubkey, sizeof(pubkey));
     CHECK(ret == 0);
@@ -328,13 +328,13 @@ static void run_api_ctime_tests(void) {
     /* ec_seckey_negate (valid and invalid) */
     memcpy(key_work, key_src, sizeof(key_work));
     SECP256K1_CHECKMEM_UNDEFINE(key_work, sizeof(key_work));
-    ret = BK_FN(ec_seckey_negate)(ctx, key_work);
+    ret = SATP_FN(ec_seckey_negate)(ctx, key_work);
     SECP256K1_CHECKMEM_DEFINE(&ret, sizeof(ret));
     CHECK(ret == 1);
 
     memset(key_work, 0, sizeof(key_work));
     SECP256K1_CHECKMEM_UNDEFINE(key_work, sizeof(key_work));
-    ret = BK_FN(ec_seckey_negate)(ctx, key_work);
+    ret = SATP_FN(ec_seckey_negate)(ctx, key_work);
     SECP256K1_CHECKMEM_DEFINE(&ret, sizeof(ret));
     CHECK(ret == 0);
 
@@ -343,7 +343,7 @@ static void run_api_ctime_tests(void) {
     memcpy(tweak_work, tweak_src, sizeof(tweak_work));
     SECP256K1_CHECKMEM_UNDEFINE(key_work, sizeof(key_work));
     SECP256K1_CHECKMEM_UNDEFINE(tweak_work, sizeof(tweak_work));
-    ret = BK_FN(ec_seckey_tweak_add)(ctx, key_work, tweak_work);
+    ret = SATP_FN(ec_seckey_tweak_add)(ctx, key_work, tweak_work);
     SECP256K1_CHECKMEM_DEFINE(&ret, sizeof(ret));
     CHECK(ret == 1);
 
@@ -351,7 +351,7 @@ static void run_api_ctime_tests(void) {
     memcpy(tweak_work, tweak_src, sizeof(tweak_work));
     SECP256K1_CHECKMEM_UNDEFINE(key_work, sizeof(key_work));
     SECP256K1_CHECKMEM_UNDEFINE(tweak_work, sizeof(tweak_work));
-    ret = BK_FN(ec_seckey_tweak_add)(ctx, key_work, tweak_work);
+    ret = SATP_FN(ec_seckey_tweak_add)(ctx, key_work, tweak_work);
     SECP256K1_CHECKMEM_DEFINE(&ret, sizeof(ret));
     CHECK(ret == 0);
 
@@ -359,7 +359,7 @@ static void run_api_ctime_tests(void) {
     memset(tweak_work, 0xff, sizeof(tweak_work));
     SECP256K1_CHECKMEM_UNDEFINE(key_work, sizeof(key_work));
     SECP256K1_CHECKMEM_UNDEFINE(tweak_work, sizeof(tweak_work));
-    ret = BK_FN(ec_seckey_tweak_add)(ctx, key_work, tweak_work);
+    ret = SATP_FN(ec_seckey_tweak_add)(ctx, key_work, tweak_work);
     SECP256K1_CHECKMEM_DEFINE(&ret, sizeof(ret));
     CHECK(ret == 0);
 
@@ -368,7 +368,7 @@ static void run_api_ctime_tests(void) {
     memcpy(tweak_work, tweak_src, sizeof(tweak_work));
     SECP256K1_CHECKMEM_UNDEFINE(key_work, sizeof(key_work));
     SECP256K1_CHECKMEM_UNDEFINE(tweak_work, sizeof(tweak_work));
-    ret = BK_FN(ec_seckey_tweak_mul)(ctx, key_work, tweak_work);
+    ret = SATP_FN(ec_seckey_tweak_mul)(ctx, key_work, tweak_work);
     SECP256K1_CHECKMEM_DEFINE(&ret, sizeof(ret));
     CHECK(ret == 1);
 
@@ -376,7 +376,7 @@ static void run_api_ctime_tests(void) {
     memcpy(tweak_work, tweak_src, sizeof(tweak_work));
     SECP256K1_CHECKMEM_UNDEFINE(key_work, sizeof(key_work));
     SECP256K1_CHECKMEM_UNDEFINE(tweak_work, sizeof(tweak_work));
-    ret = BK_FN(ec_seckey_tweak_mul)(ctx, key_work, tweak_work);
+    ret = SATP_FN(ec_seckey_tweak_mul)(ctx, key_work, tweak_work);
     SECP256K1_CHECKMEM_DEFINE(&ret, sizeof(ret));
     CHECK(ret == 0);
 
@@ -384,7 +384,7 @@ static void run_api_ctime_tests(void) {
     memset(tweak_work, 0, sizeof(tweak_work));
     SECP256K1_CHECKMEM_UNDEFINE(key_work, sizeof(key_work));
     SECP256K1_CHECKMEM_UNDEFINE(tweak_work, sizeof(tweak_work));
-    ret = BK_FN(ec_seckey_tweak_mul)(ctx, key_work, tweak_work);
+    ret = SATP_FN(ec_seckey_tweak_mul)(ctx, key_work, tweak_work);
     SECP256K1_CHECKMEM_DEFINE(&ret, sizeof(ret));
     CHECK(ret == 0);
 
@@ -392,14 +392,14 @@ static void run_api_ctime_tests(void) {
     memset(tweak_work, 0xff, sizeof(tweak_work));
     SECP256K1_CHECKMEM_UNDEFINE(key_work, sizeof(key_work));
     SECP256K1_CHECKMEM_UNDEFINE(tweak_work, sizeof(tweak_work));
-    ret = BK_FN(ec_seckey_tweak_mul)(ctx, key_work, tweak_work);
+    ret = SATP_FN(ec_seckey_tweak_mul)(ctx, key_work, tweak_work);
     SECP256K1_CHECKMEM_DEFINE(&ret, sizeof(ret));
     CHECK(ret == 0);
 
     /* ecdsa_sign: valid key, extra entropy, nonce retry path, and invalid key */
     memcpy(key_work, key_src, sizeof(key_work));
     SECP256K1_CHECKMEM_UNDEFINE(key_work, sizeof(key_work));
-    ret = BK_FN(ecdsa_sign)(ctx, &sig, msg, key_work, NULL, NULL);
+    ret = SATP_FN(ecdsa_sign)(ctx, &sig, msg, key_work, NULL, NULL);
     SECP256K1_CHECKMEM_DEFINE(&ret, sizeof(ret));
     SECP256K1_CHECKMEM_DEFINE(&sig, sizeof(sig));
     CHECK(ret == 1);
@@ -407,7 +407,7 @@ static void run_api_ctime_tests(void) {
     memcpy(key_work, key_src, sizeof(key_work));
     SECP256K1_CHECKMEM_UNDEFINE(key_work, sizeof(key_work));
     SECP256K1_CHECKMEM_UNDEFINE(extra, sizeof(extra));
-    ret = BK_FN(ecdsa_sign)(ctx, &sig, msg, key_work, NULL, extra);
+    ret = SATP_FN(ecdsa_sign)(ctx, &sig, msg, key_work, NULL, extra);
     SECP256K1_CHECKMEM_DEFINE(&ret, sizeof(ret));
     SECP256K1_CHECKMEM_DEFINE(&sig, sizeof(sig));
     SECP256K1_CHECKMEM_DEFINE(extra, sizeof(extra));
@@ -415,19 +415,19 @@ static void run_api_ctime_tests(void) {
 
     memcpy(key_work, key_src, sizeof(key_work));
     SECP256K1_CHECKMEM_UNDEFINE(key_work, sizeof(key_work));
-    ret = BK_FN(ecdsa_sign)(ctx, &sig, msg, key_work, ctime_nonce_retry, NULL);
+    ret = SATP_FN(ecdsa_sign)(ctx, &sig, msg, key_work, ctime_nonce_retry, NULL);
     SECP256K1_CHECKMEM_DEFINE(&ret, sizeof(ret));
     SECP256K1_CHECKMEM_DEFINE(&sig, sizeof(sig));
     CHECK(ret == 1);
 
     memset(key_work, 0xff, sizeof(key_work));
     SECP256K1_CHECKMEM_UNDEFINE(key_work, sizeof(key_work));
-    ret = BK_FN(ecdsa_sign)(ctx, &sig, msg, key_work, NULL, NULL);
+    ret = SATP_FN(ecdsa_sign)(ctx, &sig, msg, key_work, NULL, NULL);
     SECP256K1_CHECKMEM_DEFINE(&ret, sizeof(ret));
     SECP256K1_CHECKMEM_DEFINE(&sig, sizeof(sig));
     CHECK(ret == 0);
 
-    BK_FN(context_destroy)(ctx);
+    SATP_FN(context_destroy)(ctx);
 }
 
 #ifdef ENABLE_MODULE_SCHNORRSIG
@@ -437,8 +437,8 @@ static int ctime_schnorr_nonce_zero(
     const unsigned char *algo, size_t algolen, void *data
 ) {
     (void)msg; (void)msglen; (void)key; (void)pk; (void)algo; (void)algolen; (void)data;
-    memset(nonce, 0, BK_L);
-    SECP256K1_CHECKMEM_UNDEFINE(nonce, BK_L);
+    memset(nonce, 0, SATP_L);
+    SECP256K1_CHECKMEM_UNDEFINE(nonce, SATP_L);
     return 1;
 }
 
@@ -449,11 +449,11 @@ static int ctime_schnorr_nonce_full(
 ) {
     size_t i;
     (void)msg; (void)msglen; (void)key; (void)pk; (void)algo; (void)algolen; (void)data;
-    for (i = 0; i < BK_L; i++) {
+    for (i = 0; i < SATP_L; i++) {
         nonce[i] = (unsigned char)(i + 17);
     }
-    nonce[0] &= (unsigned char)(0x7f >> BK_SPARE_BITS);
-    SECP256K1_CHECKMEM_UNDEFINE(nonce, BK_L);
+    nonce[0] &= (unsigned char)(0x7f >> SATP_SPARE_BITS);
+    SECP256K1_CHECKMEM_UNDEFINE(nonce, SATP_L);
     return 1;
 }
 
@@ -464,11 +464,11 @@ static int ctime_schnorr_nonce_32only(
 ) {
     size_t i;
     (void)msg; (void)msglen; (void)key; (void)pk; (void)algo; (void)algolen; (void)data;
-    /* Simulates a buggy 32-byte BIP340-style callback that leaves [32, BK_L) untouched. */
+    /* Simulates a buggy 32-byte BIP340-style callback that leaves [32, SATP_L) untouched. */
     for (i = 0; i < 32; i++) {
         nonce[i] = (unsigned char)(i + 33);
     }
-    SECP256K1_CHECKMEM_UNDEFINE(nonce, BK_L);
+    SECP256K1_CHECKMEM_UNDEFINE(nonce, SATP_L);
     return 1;
 }
 
@@ -480,10 +480,10 @@ static int ctime_schnorr_nonce_hi_zero(
     size_t i;
     (void)msg; (void)msglen; (void)key; (void)pk; (void)algo; (void)algolen; (void)data;
     memset(nonce, 0, 32);
-    for (i = 32; i < BK_L; i++) {
+    for (i = 32; i < SATP_L; i++) {
         nonce[i] = (unsigned char)(i + 1);
     }
-    SECP256K1_CHECKMEM_UNDEFINE(nonce, BK_L);
+    SECP256K1_CHECKMEM_UNDEFINE(nonce, SATP_L);
     return 1;
 }
 
@@ -494,48 +494,48 @@ static int ctime_schnorr_nonce_lo_zero(
 ) {
     size_t i;
     (void)msg; (void)msglen; (void)key; (void)pk; (void)algo; (void)algolen; (void)data;
-    for (i = 0; i < BK_L - 32; i++) {
+    for (i = 0; i < SATP_L - 32; i++) {
         nonce[i] = (unsigned char)(i + 1);
     }
-    memset(nonce + BK_L - 32, 0, 32);
-    SECP256K1_CHECKMEM_UNDEFINE(nonce, BK_L);
+    memset(nonce + SATP_L - 32, 0, 32);
+    SECP256K1_CHECKMEM_UNDEFINE(nonce, SATP_L);
     return 1;
 }
 #endif
 
 static void run_extrakeys_schnorrsig_ctime_tests(void) {
 #ifdef ENABLE_MODULE_EXTRAKEYS
-    BK_CONTEXT *ctx;
-    unsigned char key_src[BK_L], key_work[BK_L], tweak[BK_L];
-    BK_KEYPAIR kp;
+    SATP_CONTEXT *ctx;
+    unsigned char key_src[SATP_L], key_work[SATP_L], tweak[SATP_L];
+    SATP_KEYPAIR kp;
     int i, ret;
 
-    ctx = BK_FN(context_create)(BK_FLAGS_TYPE_CONTEXT | BK_FLAGS_BIT_CONTEXT_DECLASSIFY);
+    ctx = SATP_FN(context_create)(SATP_FLAGS_TYPE_CONTEXT | SATP_FLAGS_BIT_CONTEXT_DECLASSIFY);
     CHECK(ctx != NULL);
 
-    for (i = 0; i < BK_L; i++) {
+    for (i = 0; i < SATP_L; i++) {
         key_src[i] = (unsigned char)(i + 53);
         tweak[i] = (unsigned char)(i + 29);
     }
-    key_src[0] &= (unsigned char)(0x7f >> BK_SPARE_BITS);
-    tweak[0] &= (unsigned char)(0x7f >> BK_SPARE_BITS);
+    key_src[0] &= (unsigned char)(0x7f >> SATP_SPARE_BITS);
+    tweak[0] &= (unsigned char)(0x7f >> SATP_SPARE_BITS);
 
     /* keypair_create: valid, zero, and overflow (>= n) secret keys */
     memcpy(key_work, key_src, sizeof(key_work));
     SECP256K1_CHECKMEM_UNDEFINE(key_work, sizeof(key_work));
-    ret = BK_FN(keypair_create)(ctx, &kp, key_work);
+    ret = SATP_FN(keypair_create)(ctx, &kp, key_work);
     SECP256K1_CHECKMEM_DEFINE(&ret, sizeof(ret));
     CHECK(ret == 1);
 
     memset(key_work, 0, sizeof(key_work));
     SECP256K1_CHECKMEM_UNDEFINE(key_work, sizeof(key_work));
-    ret = BK_FN(keypair_create)(ctx, &kp, key_work);
+    ret = SATP_FN(keypair_create)(ctx, &kp, key_work);
     SECP256K1_CHECKMEM_DEFINE(&ret, sizeof(ret));
     CHECK(ret == 0);
 
     memset(key_work, 0xff, sizeof(key_work));
     SECP256K1_CHECKMEM_UNDEFINE(key_work, sizeof(key_work));
-    ret = BK_FN(keypair_create)(ctx, &kp, key_work);
+    ret = SATP_FN(keypair_create)(ctx, &kp, key_work);
     SECP256K1_CHECKMEM_DEFINE(&ret, sizeof(ret));
     CHECK(ret == 0);
 
@@ -543,28 +543,28 @@ static void run_extrakeys_schnorrsig_ctime_tests(void) {
      * (matching upstream secp256k1_keypair_xonly_tweak_add). */
     memcpy(key_work, key_src, sizeof(key_work));
     SECP256K1_CHECKMEM_UNDEFINE(key_work, sizeof(key_work));
-    ret = BK_FN(keypair_create)(ctx, &kp, key_work);
+    ret = SATP_FN(keypair_create)(ctx, &kp, key_work);
     SECP256K1_CHECKMEM_DEFINE(&ret, sizeof(ret));
     CHECK(ret == 1);
-    ret = BK_FN(keypair_tweak_add)(ctx, &kp, tweak);
+    ret = SATP_FN(keypair_tweak_add)(ctx, &kp, tweak);
     SECP256K1_CHECKMEM_DEFINE(&ret, sizeof(ret));
     CHECK(ret == 1);
 
     /* keypair_tweak_add with overflow tweak (>= n) on poisoned keypair */
     memcpy(key_work, key_src, sizeof(key_work));
     SECP256K1_CHECKMEM_UNDEFINE(key_work, sizeof(key_work));
-    ret = BK_FN(keypair_create)(ctx, &kp, key_work);
+    ret = SATP_FN(keypair_create)(ctx, &kp, key_work);
     SECP256K1_CHECKMEM_DEFINE(&ret, sizeof(ret));
     CHECK(ret == 1);
     memset(tweak, 0xff, sizeof(tweak));
-    ret = BK_FN(keypair_tweak_add)(ctx, &kp, tweak);
+    ret = SATP_FN(keypair_tweak_add)(ctx, &kp, tweak);
     SECP256K1_CHECKMEM_DEFINE(&ret, sizeof(ret));
     CHECK(ret == 0);
 
 #ifdef ENABLE_MODULE_SCHNORRSIG
     {
-        unsigned char sig[2 * BK_L], msg32[32], aux[32];
-        BK_SCHNORRSIG_EXTRAPARAMS ep = { BK_SCHNORRSIG_EXTRAPARAMS_MAGIC_INIT, NULL, NULL };
+        unsigned char sig[2 * SATP_L], msg32[32], aux[32];
+        SATP_SCHNORRSIG_EXTRAPARAMS ep = { SATP_SCHNORRSIG_EXTRAPARAMS_MAGIC_INIT, NULL, NULL };
 
         for (i = 0; i < 32; i++) {
             msg32[i] = (unsigned char)(i + 19);
@@ -574,11 +574,11 @@ static void run_extrakeys_schnorrsig_ctime_tests(void) {
         /* schnorrsig_sign32 with poisoned keypair and poisoned aux_rand */
         memcpy(key_work, key_src, sizeof(key_work));
         SECP256K1_CHECKMEM_UNDEFINE(key_work, sizeof(key_work));
-        ret = BK_FN(keypair_create)(ctx, &kp, key_work);
+        ret = SATP_FN(keypair_create)(ctx, &kp, key_work);
         SECP256K1_CHECKMEM_DEFINE(&ret, sizeof(ret));
         CHECK(ret == 1);
         SECP256K1_CHECKMEM_UNDEFINE(aux, sizeof(aux));
-        ret = BK_FN(schnorrsig_sign32)(ctx, sig, msg32, &kp, aux);
+        ret = SATP_FN(schnorrsig_sign32)(ctx, sig, msg32, &kp, aux);
         SECP256K1_CHECKMEM_DEFINE(&ret, sizeof(ret));
         SECP256K1_CHECKMEM_DEFINE(sig, sizeof(sig));
         SECP256K1_CHECKMEM_DEFINE(aux, sizeof(aux));
@@ -587,10 +587,10 @@ static void run_extrakeys_schnorrsig_ctime_tests(void) {
         /* schnorrsig_sign32 with NULL aux_rand */
         memcpy(key_work, key_src, sizeof(key_work));
         SECP256K1_CHECKMEM_UNDEFINE(key_work, sizeof(key_work));
-        ret = BK_FN(keypair_create)(ctx, &kp, key_work);
+        ret = SATP_FN(keypair_create)(ctx, &kp, key_work);
         SECP256K1_CHECKMEM_DEFINE(&ret, sizeof(ret));
         CHECK(ret == 1);
-        ret = BK_FN(schnorrsig_sign32)(ctx, sig, msg32, &kp, NULL);
+        ret = SATP_FN(schnorrsig_sign32)(ctx, sig, msg32, &kp, NULL);
         SECP256K1_CHECKMEM_DEFINE(&ret, sizeof(ret));
         SECP256K1_CHECKMEM_DEFINE(sig, sizeof(sig));
         CHECK(ret == 1);
@@ -598,10 +598,10 @@ static void run_extrakeys_schnorrsig_ctime_tests(void) {
         /* schnorrsig_sign_custom with empty msg (NULL, 0) */
         memcpy(key_work, key_src, sizeof(key_work));
         SECP256K1_CHECKMEM_UNDEFINE(key_work, sizeof(key_work));
-        ret = BK_FN(keypair_create)(ctx, &kp, key_work);
+        ret = SATP_FN(keypair_create)(ctx, &kp, key_work);
         SECP256K1_CHECKMEM_DEFINE(&ret, sizeof(ret));
         CHECK(ret == 1);
-        ret = BK_FN(schnorrsig_sign_custom)(ctx, sig, NULL, 0, &kp, NULL);
+        ret = SATP_FN(schnorrsig_sign_custom)(ctx, sig, NULL, 0, &kp, NULL);
         SECP256K1_CHECKMEM_DEFINE(&ret, sizeof(ret));
         SECP256K1_CHECKMEM_DEFINE(sig, sizeof(sig));
         CHECK(ret == 1);
@@ -610,109 +610,109 @@ static void run_extrakeys_schnorrsig_ctime_tests(void) {
          * 32-byte-only sentinel, high-32-zero, low-32-zero). */
         memcpy(key_work, key_src, sizeof(key_work));
         SECP256K1_CHECKMEM_UNDEFINE(key_work, sizeof(key_work));
-        ret = BK_FN(keypair_create)(ctx, &kp, key_work);
+        ret = SATP_FN(keypair_create)(ctx, &kp, key_work);
         SECP256K1_CHECKMEM_DEFINE(&ret, sizeof(ret));
         CHECK(ret == 1);
         ep.noncefp = ctime_schnorr_nonce_zero;
         ep.ndata = NULL;
-        ret = BK_FN(schnorrsig_sign_custom)(ctx, sig, msg32, 32, &kp, &ep);
+        ret = SATP_FN(schnorrsig_sign_custom)(ctx, sig, msg32, 32, &kp, &ep);
         SECP256K1_CHECKMEM_DEFINE(&ret, sizeof(ret));
         SECP256K1_CHECKMEM_DEFINE(sig, sizeof(sig));
         CHECK(ret == 0);
 
         memcpy(key_work, key_src, sizeof(key_work));
         SECP256K1_CHECKMEM_UNDEFINE(key_work, sizeof(key_work));
-        ret = BK_FN(keypair_create)(ctx, &kp, key_work);
+        ret = SATP_FN(keypair_create)(ctx, &kp, key_work);
         SECP256K1_CHECKMEM_DEFINE(&ret, sizeof(ret));
         CHECK(ret == 1);
         ep.noncefp = ctime_schnorr_nonce_full;
         ep.ndata = NULL;
-        ret = BK_FN(schnorrsig_sign_custom)(ctx, sig, msg32, 32, &kp, &ep);
+        ret = SATP_FN(schnorrsig_sign_custom)(ctx, sig, msg32, 32, &kp, &ep);
         SECP256K1_CHECKMEM_DEFINE(&ret, sizeof(ret));
         SECP256K1_CHECKMEM_DEFINE(sig, sizeof(sig));
         CHECK(ret == 1);
 
         memcpy(key_work, key_src, sizeof(key_work));
         SECP256K1_CHECKMEM_UNDEFINE(key_work, sizeof(key_work));
-        ret = BK_FN(keypair_create)(ctx, &kp, key_work);
+        ret = SATP_FN(keypair_create)(ctx, &kp, key_work);
         SECP256K1_CHECKMEM_DEFINE(&ret, sizeof(ret));
         CHECK(ret == 1);
         ep.noncefp = ctime_schnorr_nonce_32only;
         ep.ndata = NULL;
-        ret = BK_FN(schnorrsig_sign_custom)(ctx, sig, msg32, 32, &kp, &ep);
+        ret = SATP_FN(schnorrsig_sign_custom)(ctx, sig, msg32, 32, &kp, &ep);
         SECP256K1_CHECKMEM_DEFINE(&ret, sizeof(ret));
         SECP256K1_CHECKMEM_DEFINE(sig, sizeof(sig));
         CHECK(ret == 0);
 
         memcpy(key_work, key_src, sizeof(key_work));
         SECP256K1_CHECKMEM_UNDEFINE(key_work, sizeof(key_work));
-        ret = BK_FN(keypair_create)(ctx, &kp, key_work);
+        ret = SATP_FN(keypair_create)(ctx, &kp, key_work);
         SECP256K1_CHECKMEM_DEFINE(&ret, sizeof(ret));
         CHECK(ret == 1);
         ep.noncefp = ctime_schnorr_nonce_hi_zero;
         ep.ndata = NULL;
-        ret = BK_FN(schnorrsig_sign_custom)(ctx, sig, msg32, 32, &kp, &ep);
+        ret = SATP_FN(schnorrsig_sign_custom)(ctx, sig, msg32, 32, &kp, &ep);
         SECP256K1_CHECKMEM_DEFINE(&ret, sizeof(ret));
         SECP256K1_CHECKMEM_DEFINE(sig, sizeof(sig));
         CHECK(ret == 0);
 
         memcpy(key_work, key_src, sizeof(key_work));
         SECP256K1_CHECKMEM_UNDEFINE(key_work, sizeof(key_work));
-        ret = BK_FN(keypair_create)(ctx, &kp, key_work);
+        ret = SATP_FN(keypair_create)(ctx, &kp, key_work);
         SECP256K1_CHECKMEM_DEFINE(&ret, sizeof(ret));
         CHECK(ret == 1);
         ep.noncefp = ctime_schnorr_nonce_lo_zero;
         ep.ndata = NULL;
-        ret = BK_FN(schnorrsig_sign_custom)(ctx, sig, msg32, 32, &kp, &ep);
+        ret = SATP_FN(schnorrsig_sign_custom)(ctx, sig, msg32, 32, &kp, &ep);
         SECP256K1_CHECKMEM_DEFINE(&ret, sizeof(ret));
         SECP256K1_CHECKMEM_DEFINE(sig, sizeof(sig));
         CHECK(ret == 0);
     }
 #endif
 
-    BK_FN(context_destroy)(ctx);
+    SATP_FN(context_destroy)(ctx);
 #endif
 }
 
 static void run_ecdh_recovery_ctime_tests(void) {
 #if defined(ENABLE_MODULE_ECDH) || defined(ENABLE_MODULE_RECOVERY)
-    BK_CONTEXT *ctx;
-    unsigned char key_src[BK_L], key_work[BK_L];
+    SATP_CONTEXT *ctx;
+    unsigned char key_src[SATP_L], key_work[SATP_L];
     int i, ret;
 
-    ctx = BK_FN(context_create)(BK_FLAGS_TYPE_CONTEXT | BK_FLAGS_BIT_CONTEXT_DECLASSIFY);
+    ctx = SATP_FN(context_create)(SATP_FLAGS_TYPE_CONTEXT | SATP_FLAGS_BIT_CONTEXT_DECLASSIFY);
     CHECK(ctx != NULL);
 
-    for (i = 0; i < BK_L; i++) {
+    for (i = 0; i < SATP_L; i++) {
         key_src[i] = (unsigned char)(i + 73);
     }
-    key_src[0] &= (unsigned char)(0x7f >> BK_SPARE_BITS);
+    key_src[0] &= (unsigned char)(0x7f >> SATP_SPARE_BITS);
 
 #ifdef ENABLE_MODULE_ECDH
     {
-        BK_PUBKEY pub;
+        SATP_PUBKEY pub;
         unsigned char out[64];
 
-        CHECK(BK_FN(ec_pubkey_create)(ctx, &pub, key_src) == 1);
+        CHECK(SATP_FN(ec_pubkey_create)(ctx, &pub, key_src) == 1);
 
         /* ecdh with valid, zero, and overflow (>= n) secret keys */
         memcpy(key_work, key_src, sizeof(key_work));
         SECP256K1_CHECKMEM_UNDEFINE(key_work, sizeof(key_work));
-        ret = BK_FN(ecdh)(ctx, out, &pub, key_work, NULL, NULL);
+        ret = SATP_FN(ecdh)(ctx, out, &pub, key_work, NULL, NULL);
         SECP256K1_CHECKMEM_DEFINE(&ret, sizeof(ret));
         SECP256K1_CHECKMEM_DEFINE(out, sizeof(out));
         CHECK(ret == 1);
 
         memset(key_work, 0, sizeof(key_work));
         SECP256K1_CHECKMEM_UNDEFINE(key_work, sizeof(key_work));
-        ret = BK_FN(ecdh)(ctx, out, &pub, key_work, NULL, NULL);
+        ret = SATP_FN(ecdh)(ctx, out, &pub, key_work, NULL, NULL);
         SECP256K1_CHECKMEM_DEFINE(&ret, sizeof(ret));
         SECP256K1_CHECKMEM_DEFINE(out, sizeof(out));
         CHECK(ret == 0);
 
         memset(key_work, 0xff, sizeof(key_work));
         SECP256K1_CHECKMEM_UNDEFINE(key_work, sizeof(key_work));
-        ret = BK_FN(ecdh)(ctx, out, &pub, key_work, NULL, NULL);
+        ret = SATP_FN(ecdh)(ctx, out, &pub, key_work, NULL, NULL);
         SECP256K1_CHECKMEM_DEFINE(&ret, sizeof(ret));
         SECP256K1_CHECKMEM_DEFINE(out, sizeof(out));
         CHECK(ret == 0);
@@ -721,10 +721,10 @@ static void run_ecdh_recovery_ctime_tests(void) {
 
 #ifdef ENABLE_MODULE_RECOVERY
     {
-        BK_ECDSA_RECOVERABLE_SIGNATURE rsig;
-        unsigned char msg[BK_L], extra[32];
+        SATP_ECDSA_RECOVERABLE_SIGNATURE rsig;
+        unsigned char msg[SATP_L], extra[32];
 
-        for (i = 0; i < BK_L; i++) {
+        for (i = 0; i < SATP_L; i++) {
             msg[i] = (unsigned char)(i + 113);
         }
         for (i = 0; i < 32; i++) {
@@ -734,7 +734,7 @@ static void run_ecdh_recovery_ctime_tests(void) {
         /* ecdsa_sign_recoverable: valid, extra entropy, retry path, zero, overflow */
         memcpy(key_work, key_src, sizeof(key_work));
         SECP256K1_CHECKMEM_UNDEFINE(key_work, sizeof(key_work));
-        ret = BK_FN(ecdsa_sign_recoverable)(ctx, &rsig, msg, key_work, NULL, NULL);
+        ret = SATP_FN(ecdsa_sign_recoverable)(ctx, &rsig, msg, key_work, NULL, NULL);
         SECP256K1_CHECKMEM_DEFINE(&ret, sizeof(ret));
         SECP256K1_CHECKMEM_DEFINE(&rsig, sizeof(rsig));
         CHECK(ret == 1);
@@ -742,7 +742,7 @@ static void run_ecdh_recovery_ctime_tests(void) {
         memcpy(key_work, key_src, sizeof(key_work));
         SECP256K1_CHECKMEM_UNDEFINE(key_work, sizeof(key_work));
         SECP256K1_CHECKMEM_UNDEFINE(extra, sizeof(extra));
-        ret = BK_FN(ecdsa_sign_recoverable)(ctx, &rsig, msg, key_work, NULL, extra);
+        ret = SATP_FN(ecdsa_sign_recoverable)(ctx, &rsig, msg, key_work, NULL, extra);
         SECP256K1_CHECKMEM_DEFINE(&ret, sizeof(ret));
         SECP256K1_CHECKMEM_DEFINE(&rsig, sizeof(rsig));
         SECP256K1_CHECKMEM_DEFINE(extra, sizeof(extra));
@@ -750,67 +750,67 @@ static void run_ecdh_recovery_ctime_tests(void) {
 
         memcpy(key_work, key_src, sizeof(key_work));
         SECP256K1_CHECKMEM_UNDEFINE(key_work, sizeof(key_work));
-        ret = BK_FN(ecdsa_sign_recoverable)(ctx, &rsig, msg, key_work, ctime_nonce_retry, NULL);
+        ret = SATP_FN(ecdsa_sign_recoverable)(ctx, &rsig, msg, key_work, ctime_nonce_retry, NULL);
         SECP256K1_CHECKMEM_DEFINE(&ret, sizeof(ret));
         SECP256K1_CHECKMEM_DEFINE(&rsig, sizeof(rsig));
         CHECK(ret == 1);
 
         memset(key_work, 0, sizeof(key_work));
         SECP256K1_CHECKMEM_UNDEFINE(key_work, sizeof(key_work));
-        ret = BK_FN(ecdsa_sign_recoverable)(ctx, &rsig, msg, key_work, NULL, NULL);
+        ret = SATP_FN(ecdsa_sign_recoverable)(ctx, &rsig, msg, key_work, NULL, NULL);
         SECP256K1_CHECKMEM_DEFINE(&ret, sizeof(ret));
         SECP256K1_CHECKMEM_DEFINE(&rsig, sizeof(rsig));
         CHECK(ret == 0);
 
         memset(key_work, 0xff, sizeof(key_work));
         SECP256K1_CHECKMEM_UNDEFINE(key_work, sizeof(key_work));
-        ret = BK_FN(ecdsa_sign_recoverable)(ctx, &rsig, msg, key_work, NULL, NULL);
+        ret = SATP_FN(ecdsa_sign_recoverable)(ctx, &rsig, msg, key_work, NULL, NULL);
         SECP256K1_CHECKMEM_DEFINE(&ret, sizeof(ret));
         SECP256K1_CHECKMEM_DEFINE(&rsig, sizeof(rsig));
         CHECK(ret == 0);
     }
 #endif
 
-    BK_FN(context_destroy)(ctx);
+    SATP_FN(context_destroy)(ctx);
 #endif
 }
 
 static void run_musig_ctime_tests(void) {
 #ifdef ENABLE_MODULE_MUSIG
-    BK_CONTEXT *ctx;
-    unsigned char key_src[BK_L], key_work[BK_L];
-    unsigned char sr_src[BK_L], sr_work[BK_L];
+    SATP_CONTEXT *ctx;
+    unsigned char key_src[SATP_L], key_work[SATP_L];
+    unsigned char sr_src[SATP_L], sr_work[SATP_L];
     unsigned char msg[32], extra_src[32], extra_work[32];
-    BK_KEYPAIR kp;
-    BK_PUBKEY pk, agg_pk;
-    const BK_PUBKEY *pk_ptr[1];
-    BK_MUSIG_KEYAGG_CACHE cache;
-    BK_MUSIG_SECNONCE secnonce;
-    BK_MUSIG_PUBNONCE pubnonce;
-    const BK_MUSIG_PUBNONCE *pubnonce_ptr[1];
-    BK_MUSIG_AGGNONCE aggnonce;
-    BK_MUSIG_SESSION session;
-    BK_MUSIG_PARTIAL_SIG partial_sig;
+    SATP_KEYPAIR kp;
+    SATP_PUBKEY pk, agg_pk;
+    const SATP_PUBKEY *pk_ptr[1];
+    SATP_MUSIG_KEYAGG_CACHE cache;
+    SATP_MUSIG_SECNONCE secnonce;
+    SATP_MUSIG_PUBNONCE pubnonce;
+    const SATP_MUSIG_PUBNONCE *pubnonce_ptr[1];
+    SATP_MUSIG_AGGNONCE aggnonce;
+    SATP_MUSIG_SESSION session;
+    SATP_MUSIG_PARTIAL_SIG partial_sig;
     int i, ret;
 
-    ctx = BK_FN(context_create)(BK_FLAGS_TYPE_CONTEXT | BK_FLAGS_BIT_CONTEXT_DECLASSIFY);
+    ctx = SATP_FN(context_create)(SATP_FLAGS_TYPE_CONTEXT | SATP_FLAGS_BIT_CONTEXT_DECLASSIFY);
     CHECK(ctx != NULL);
 
-    for (i = 0; i < BK_L; i++) {
+    for (i = 0; i < SATP_L; i++) {
         key_src[i] = (unsigned char)(i + 83);
         sr_src[i] = (unsigned char)(i + 47);
     }
-    key_src[0] &= (unsigned char)(0x7f >> BK_SPARE_BITS);
+    key_src[0] &= (unsigned char)(0x7f >> SATP_SPARE_BITS);
     for (i = 0; i < 32; i++) {
         msg[i] = (unsigned char)(i + 19);
         extra_src[i] = (unsigned char)(i + 97);
     }
 
-    CHECK(BK_FN(keypair_create)(ctx, &kp, key_src) == 1);
-    CHECK(BK_FN(keypair_pub)(ctx, &pk, &kp) == 1);
+    CHECK(SATP_FN(keypair_create)(ctx, &kp, key_src) == 1);
+    CHECK(SATP_FN(keypair_pub)(ctx, &pk, &kp) == 1);
     pk_ptr[0] = &pk;
     pubnonce_ptr[0] = &pubnonce;
-    CHECK(BK_FN(musig_pubkey_agg)(ctx, &agg_pk, &cache, pk_ptr, 1) == 1);
+    CHECK(SATP_FN(musig_pubkey_agg)(ctx, &agg_pk, &cache, pk_ptr, 1) == 1);
 
     /* musig_nonce_gen with poisoned seckey, session_secrand (L bytes), extra_input32 */
     memcpy(key_work, key_src, sizeof(key_work));
@@ -819,22 +819,22 @@ static void run_musig_ctime_tests(void) {
     SECP256K1_CHECKMEM_UNDEFINE(key_work, sizeof(key_work));
     SECP256K1_CHECKMEM_UNDEFINE(sr_work, sizeof(sr_work));
     SECP256K1_CHECKMEM_UNDEFINE(extra_work, sizeof(extra_work));
-    ret = BK_FN(musig_nonce_gen)(ctx, &secnonce, &pubnonce, sr_work, key_work, &pk, msg, &cache, extra_work);
+    ret = SATP_FN(musig_nonce_gen)(ctx, &secnonce, &pubnonce, sr_work, key_work, &pk, msg, &cache, extra_work);
     SECP256K1_CHECKMEM_DEFINE(&ret, sizeof(ret));
     CHECK(ret == 1);
 
     /* musig_nonce_gen with NULL seckey and poisoned session_secrand (L bytes) */
     memcpy(sr_work, sr_src, sizeof(sr_work));
     SECP256K1_CHECKMEM_UNDEFINE(sr_work, sizeof(sr_work));
-    ret = BK_FN(musig_nonce_gen)(ctx, &secnonce, &pubnonce, sr_work, NULL, &pk, msg, &cache, NULL);
+    ret = SATP_FN(musig_nonce_gen)(ctx, &secnonce, &pubnonce, sr_work, NULL, &pk, msg, &cache, NULL);
     SECP256K1_CHECKMEM_DEFINE(&ret, sizeof(ret));
     CHECK(ret == 1);
 
-    /* musig_nonce_gen with poisoned session_secrand non-zero only in tail [32, BK_L) */
+    /* musig_nonce_gen with poisoned session_secrand non-zero only in tail [32, SATP_L) */
     memset(sr_work, 0, sizeof(sr_work));
-    sr_work[BK_L - 1] = 1;
+    sr_work[SATP_L - 1] = 1;
     SECP256K1_CHECKMEM_UNDEFINE(sr_work, sizeof(sr_work));
-    ret = BK_FN(musig_nonce_gen)(ctx, &secnonce, &pubnonce, sr_work, NULL, &pk, msg, &cache, NULL);
+    ret = SATP_FN(musig_nonce_gen)(ctx, &secnonce, &pubnonce, sr_work, NULL, &pk, msg, &cache, NULL);
     SECP256K1_CHECKMEM_DEFINE(&ret, sizeof(ret));
     CHECK(ret == 1);
 
@@ -843,7 +843,7 @@ static void run_musig_ctime_tests(void) {
     memcpy(sr_work, sr_src, sizeof(sr_work));
     SECP256K1_CHECKMEM_UNDEFINE(key_work, sizeof(key_work));
     SECP256K1_CHECKMEM_UNDEFINE(sr_work, sizeof(sr_work));
-    ret = BK_FN(musig_nonce_gen)(ctx, &secnonce, &pubnonce, sr_work, key_work, &pk, msg, &cache, NULL);
+    ret = SATP_FN(musig_nonce_gen)(ctx, &secnonce, &pubnonce, sr_work, key_work, &pk, msg, &cache, NULL);
     SECP256K1_CHECKMEM_DEFINE(&ret, sizeof(ret));
     CHECK(ret == 0);
 
@@ -851,14 +851,14 @@ static void run_musig_ctime_tests(void) {
     memcpy(sr_work, sr_src, sizeof(sr_work));
     SECP256K1_CHECKMEM_UNDEFINE(key_work, sizeof(key_work));
     SECP256K1_CHECKMEM_UNDEFINE(sr_work, sizeof(sr_work));
-    ret = BK_FN(musig_nonce_gen)(ctx, &secnonce, &pubnonce, sr_work, key_work, &pk, msg, &cache, NULL);
+    ret = SATP_FN(musig_nonce_gen)(ctx, &secnonce, &pubnonce, sr_work, key_work, &pk, msg, &cache, NULL);
     SECP256K1_CHECKMEM_DEFINE(&ret, sizeof(ret));
     CHECK(ret == 0);
 
     /* musig_nonce_gen with all-zero session_secrand (L bytes) */
     memset(sr_work, 0, sizeof(sr_work));
     SECP256K1_CHECKMEM_UNDEFINE(sr_work, sizeof(sr_work));
-    ret = BK_FN(musig_nonce_gen)(ctx, &secnonce, &pubnonce, sr_work, NULL, &pk, msg, &cache, NULL);
+    ret = SATP_FN(musig_nonce_gen)(ctx, &secnonce, &pubnonce, sr_work, NULL, &pk, msg, &cache, NULL);
     SECP256K1_CHECKMEM_DEFINE(&ret, sizeof(ret));
     CHECK(ret == 0);
 
@@ -866,20 +866,20 @@ static void run_musig_ctime_tests(void) {
     memcpy(key_work, key_src, sizeof(key_work));
     memcpy(extra_work, extra_src, sizeof(extra_work));
     SECP256K1_CHECKMEM_UNDEFINE(key_work, sizeof(key_work));
-    ret = BK_FN(keypair_create)(ctx, &kp, key_work);
+    ret = SATP_FN(keypair_create)(ctx, &kp, key_work);
     SECP256K1_CHECKMEM_DEFINE(&ret, sizeof(ret));
     CHECK(ret == 1);
     SECP256K1_CHECKMEM_UNDEFINE(extra_work, sizeof(extra_work));
-    ret = BK_FN(musig_nonce_gen_counter)(ctx, &secnonce, &pubnonce, 42, &kp, msg, &cache, extra_work);
+    ret = SATP_FN(musig_nonce_gen_counter)(ctx, &secnonce, &pubnonce, 42, &kp, msg, &cache, extra_work);
     SECP256K1_CHECKMEM_DEFINE(&ret, sizeof(ret));
     CHECK(ret == 1);
 
     /* musig_partial_sign with explicitly poisoned secnonce scalars and keypair secret */
-    CHECK(BK_FN(musig_nonce_agg)(ctx, &aggnonce, pubnonce_ptr, 1) == 1);
-    CHECK(BK_FN(musig_nonce_process)(ctx, &session, &aggnonce, msg, &cache) == 1);
-    SECP256K1_CHECKMEM_UNDEFINE(&secnonce.data[4], 2 * BK_L);
-    SECP256K1_CHECKMEM_UNDEFINE(&kp.data[0], BK_L);
-    ret = BK_FN(musig_partial_sign)(ctx, &partial_sig, &secnonce, &kp, &cache, &session);
+    CHECK(SATP_FN(musig_nonce_agg)(ctx, &aggnonce, pubnonce_ptr, 1) == 1);
+    CHECK(SATP_FN(musig_nonce_process)(ctx, &session, &aggnonce, msg, &cache) == 1);
+    SECP256K1_CHECKMEM_UNDEFINE(&secnonce.data[4], 2 * SATP_L);
+    SECP256K1_CHECKMEM_UNDEFINE(&kp.data[0], SATP_L);
+    ret = SATP_FN(musig_partial_sign)(ctx, &partial_sig, &secnonce, &kp, &cache, &session);
     SECP256K1_CHECKMEM_DEFINE(&ret, sizeof(ret));
     SECP256K1_CHECKMEM_DEFINE(&partial_sig, sizeof(partial_sig));
     CHECK(ret == 1);
@@ -889,31 +889,31 @@ static void run_musig_ctime_tests(void) {
     memcpy(sr_work, sr_src, sizeof(sr_work));
     SECP256K1_CHECKMEM_UNDEFINE(key_work, sizeof(key_work));
     SECP256K1_CHECKMEM_UNDEFINE(sr_work, sizeof(sr_work));
-    ret = BK_FN(musig_nonce_gen)(ctx, &secnonce, &pubnonce, sr_work, key_work, &pk, msg, &cache, NULL);
+    ret = SATP_FN(musig_nonce_gen)(ctx, &secnonce, &pubnonce, sr_work, key_work, &pk, msg, &cache, NULL);
     SECP256K1_CHECKMEM_DEFINE(&ret, sizeof(ret));
     CHECK(ret == 1);
-    CHECK(BK_FN(musig_nonce_agg)(ctx, &aggnonce, pubnonce_ptr, 1) == 1);
-    CHECK(BK_FN(musig_nonce_process)(ctx, &session, &aggnonce, msg, &cache) == 1);
-    SECP256K1_CHECKMEM_UNDEFINE(&secnonce.data[4], 2 * BK_L);
-    SECP256K1_CHECKMEM_UNDEFINE(&kp.data[0], BK_L);
-    ret = BK_FN(musig_partial_sign)(ctx, &partial_sig, &secnonce, &kp, &cache, &session);
+    CHECK(SATP_FN(musig_nonce_agg)(ctx, &aggnonce, pubnonce_ptr, 1) == 1);
+    CHECK(SATP_FN(musig_nonce_process)(ctx, &session, &aggnonce, msg, &cache) == 1);
+    SECP256K1_CHECKMEM_UNDEFINE(&secnonce.data[4], 2 * SATP_L);
+    SECP256K1_CHECKMEM_UNDEFINE(&kp.data[0], SATP_L);
+    ret = SATP_FN(musig_partial_sign)(ctx, &partial_sig, &secnonce, &kp, &cache, &session);
     SECP256K1_CHECKMEM_DEFINE(&ret, sizeof(ret));
     SECP256K1_CHECKMEM_DEFINE(&partial_sig, sizeof(partial_sig));
     CHECK(ret == 1);
 
-    BK_FN(context_destroy)(ctx);
+    SATP_FN(context_destroy)(ctx);
 #endif
 }
 
 #ifdef ENABLE_MODULE_SILENTPAYMENTS
 struct ctime_sp_label_ctx {
-    unsigned char label[BK_L];
-    unsigned char tweak[BK_L];
+    unsigned char label[SATP_L];
+    unsigned char tweak[SATP_L];
 };
 
 static const unsigned char *ctime_sp_label_lookup(const unsigned char *label_ser, const void *ctx_ptr) {
     const struct ctime_sp_label_ctx *lc = (const struct ctime_sp_label_ctx *)ctx_ptr;
-    if (memcmp(lc->label, label_ser, BK_L) == 0) {
+    if (memcmp(lc->label, label_ser, SATP_L) == 0) {
         return lc->tweak;
     }
     return NULL;
@@ -922,53 +922,53 @@ static const unsigned char *ctime_sp_label_lookup(const unsigned char *label_ser
 
 static void run_silentpayments_ctime_tests(void) {
 #ifdef ENABLE_MODULE_SILENTPAYMENTS
-    BK_CONTEXT *ctx;
-    unsigned char sender_sk_src[BK_L], sender_sk[BK_L];
-    unsigned char scan_sk_src[BK_L], scan_sk[BK_L], scan2_sk[BK_L], spend_sk[BK_L];
+    SATP_CONTEXT *ctx;
+    unsigned char sender_sk_src[SATP_L], sender_sk[SATP_L];
+    unsigned char scan_sk_src[SATP_L], scan_sk[SATP_L], scan2_sk[SATP_L], spend_sk[SATP_L];
     unsigned char outpoint36[36];
-    unsigned char label_tweak[BK_L];
-    BK_PUBKEY sender_pk, scan_pk, scan2_pk, spend_pk, lbl_spend_pk, gen_outs[3], gen_out_fail;
-    BK_PUBKEY *gen_out_ptrs[3], *gen_out_fail_ptr[1];
-    const BK_PUBKEY *prev_pk_ptrs[1];
-    const BK_PUBKEY *tx_out_ptrs[2];
-    BK_KEYPAIR sender_kp;
-    const BK_KEYPAIR *kp_ptrs[1];
+    unsigned char label_tweak[SATP_L];
+    SATP_PUBKEY sender_pk, scan_pk, scan2_pk, spend_pk, lbl_spend_pk, gen_outs[3], gen_out_fail;
+    SATP_PUBKEY *gen_out_ptrs[3], *gen_out_fail_ptr[1];
+    const SATP_PUBKEY *prev_pk_ptrs[1];
+    const SATP_PUBKEY *tx_out_ptrs[2];
+    SATP_KEYPAIR sender_kp;
+    const SATP_KEYPAIR *kp_ptrs[1];
     const unsigned char *sk_ptrs[1];
-    BK_SP_RECIPIENT recips[3];
-    const BK_SP_RECIPIENT *recip_ptrs[3];
-    BK_SP_LABEL label;
-    BK_SP_PREVOUTS_SUMMARY summary;
-    BK_SP_FOUND_OUTPUT found_outs[2];
-    BK_SP_FOUND_OUTPUT *found_out_ptrs[2];
+    SATP_SP_RECIPIENT recips[3];
+    const SATP_SP_RECIPIENT *recip_ptrs[3];
+    SATP_SP_LABEL label;
+    SATP_SP_PREVOUTS_SUMMARY summary;
+    SATP_SP_FOUND_OUTPUT found_outs[2];
+    SATP_SP_FOUND_OUTPUT *found_out_ptrs[2];
     struct ctime_sp_label_ctx lbl_ctx;
     uint32_t n_found;
     int i, ret;
 
-    ctx = BK_FN(context_create)(BK_FLAGS_TYPE_CONTEXT | BK_FLAGS_BIT_CONTEXT_DECLASSIFY);
+    ctx = SATP_FN(context_create)(SATP_FLAGS_TYPE_CONTEXT | SATP_FLAGS_BIT_CONTEXT_DECLASSIFY);
     CHECK(ctx != NULL);
 
-    for (i = 0; i < BK_L; i++) {
+    for (i = 0; i < SATP_L; i++) {
         sender_sk_src[i] = (unsigned char)(i + 37);
         scan_sk_src[i] = (unsigned char)(i + 73);
         scan2_sk[i] = (unsigned char)(i + 97);
         spend_sk[i] = (unsigned char)(i + 109);
     }
-    sender_sk_src[0] &= (unsigned char)(0x7f >> BK_SPARE_BITS);
-    scan_sk_src[0] &= (unsigned char)(0x7f >> BK_SPARE_BITS);
-    scan2_sk[0] &= (unsigned char)(0x7f >> BK_SPARE_BITS);
-    spend_sk[0] &= (unsigned char)(0x7f >> BK_SPARE_BITS);
+    sender_sk_src[0] &= (unsigned char)(0x7f >> SATP_SPARE_BITS);
+    scan_sk_src[0] &= (unsigned char)(0x7f >> SATP_SPARE_BITS);
+    scan2_sk[0] &= (unsigned char)(0x7f >> SATP_SPARE_BITS);
+    spend_sk[0] &= (unsigned char)(0x7f >> SATP_SPARE_BITS);
     for (i = 0; i < 36; i++) {
         outpoint36[i] = (unsigned char)(i * 7 + 1);
     }
 
-    CHECK(BK_FN(ec_pubkey_create)(ctx, &sender_pk, sender_sk_src) == 1);
-    CHECK(BK_FN(ec_pubkey_create)(ctx, &scan_pk, scan_sk_src) == 1);
-    CHECK(BK_FN(ec_pubkey_create)(ctx, &scan2_pk, scan2_sk) == 1);
-    CHECK(BK_FN(ec_pubkey_create)(ctx, &spend_pk, spend_sk) == 1);
-    CHECK(BK_FN(keypair_create)(ctx, &sender_kp, sender_sk_src) == 1);
-    CHECK(BK_FN(silentpayments_recipient_label_create)(ctx, &label, lbl_ctx.tweak, scan_sk_src, 0) == 1);
-    CHECK(BK_FN(silentpayments_recipient_label_serialize)(ctx, lbl_ctx.label, &label) == 1);
-    CHECK(BK_FN(silentpayments_recipient_create_labeled_spend_pubkey)(ctx, &lbl_spend_pk, &spend_pk, &label) == 1);
+    CHECK(SATP_FN(ec_pubkey_create)(ctx, &sender_pk, sender_sk_src) == 1);
+    CHECK(SATP_FN(ec_pubkey_create)(ctx, &scan_pk, scan_sk_src) == 1);
+    CHECK(SATP_FN(ec_pubkey_create)(ctx, &scan2_pk, scan2_sk) == 1);
+    CHECK(SATP_FN(ec_pubkey_create)(ctx, &spend_pk, spend_sk) == 1);
+    CHECK(SATP_FN(keypair_create)(ctx, &sender_kp, sender_sk_src) == 1);
+    CHECK(SATP_FN(silentpayments_recipient_label_create)(ctx, &label, lbl_ctx.tweak, scan_sk_src, 0) == 1);
+    CHECK(SATP_FN(silentpayments_recipient_label_serialize)(ctx, lbl_ctx.label, &label) == 1);
+    CHECK(SATP_FN(silentpayments_recipient_create_labeled_spend_pubkey)(ctx, &lbl_spend_pk, &spend_pk, &label) == 1);
 
     recips[0].scan_pubkey = scan_pk;  recips[0].spend_pubkey = spend_pk;     recips[0].index = 0;
     recips[1].scan_pubkey = scan2_pk; recips[1].spend_pubkey = spend_pk;     recips[1].index = 1;
@@ -983,21 +983,21 @@ static void run_silentpayments_ctime_tests(void) {
 
     /* 1. silentpayments_sender_create_outputs: poisoned seckey across multiple
      *    recipient groups (valid, zero, overflow) and poisoned keypair secret.
-     *    Note: secp256k1_keypair_save stores the BK_L-byte secret at data[0..BK_L-1]
-     *    and the 2*BK_L-byte pubkey at data[BK_L..3*BK_L-1]. */
+     *    Note: secp256k1_keypair_save stores the SATP_L-byte secret at data[0..SATP_L-1]
+     *    and the 2*SATP_L-byte pubkey at data[SATP_L..3*SATP_L-1]. */
     memcpy(sender_sk, sender_sk_src, sizeof(sender_sk));
     sk_ptrs[0] = sender_sk;
     SECP256K1_CHECKMEM_UNDEFINE(sender_sk, sizeof(sender_sk));
-    ret = BK_FN(silentpayments_sender_create_outputs)(ctx, gen_out_ptrs, recip_ptrs, 3, outpoint36, NULL, 0, sk_ptrs, 1);
+    ret = SATP_FN(silentpayments_sender_create_outputs)(ctx, gen_out_ptrs, recip_ptrs, 3, outpoint36, NULL, 0, sk_ptrs, 1);
     SECP256K1_CHECKMEM_DEFINE(&ret, sizeof(ret));
     SECP256K1_CHECKMEM_DEFINE(gen_outs, sizeof(gen_outs));
     CHECK(ret == 1);
 
     for (i = 0; i < 3; i++) CHECK(recip_ptrs[i] == &recips[i]);
     kp_ptrs[0] = &sender_kp;
-    SECP256K1_CHECKMEM_UNDEFINE(&sender_kp.data[0], BK_L);
-    ret = BK_FN(silentpayments_sender_create_outputs)(ctx, gen_out_ptrs, recip_ptrs, 1, outpoint36, kp_ptrs, 1, NULL, 0);
-    SECP256K1_CHECKMEM_DEFINE(&sender_kp.data[0], BK_L);
+    SECP256K1_CHECKMEM_UNDEFINE(&sender_kp.data[0], SATP_L);
+    ret = SATP_FN(silentpayments_sender_create_outputs)(ctx, gen_out_ptrs, recip_ptrs, 1, outpoint36, kp_ptrs, 1, NULL, 0);
+    SECP256K1_CHECKMEM_DEFINE(&sender_kp.data[0], SATP_L);
     SECP256K1_CHECKMEM_DEFINE(&ret, sizeof(ret));
     SECP256K1_CHECKMEM_DEFINE(&gen_outs[0], sizeof(gen_outs[0]));
     CHECK(ret == 1);
@@ -1005,13 +1005,13 @@ static void run_silentpayments_ctime_tests(void) {
     gen_out_fail_ptr[0] = &gen_out_fail;
     memset(sender_sk, 0, sizeof(sender_sk));
     SECP256K1_CHECKMEM_UNDEFINE(sender_sk, sizeof(sender_sk));
-    ret = BK_FN(silentpayments_sender_create_outputs)(ctx, gen_out_fail_ptr, recip_ptrs, 1, outpoint36, NULL, 0, sk_ptrs, 1);
+    ret = SATP_FN(silentpayments_sender_create_outputs)(ctx, gen_out_fail_ptr, recip_ptrs, 1, outpoint36, NULL, 0, sk_ptrs, 1);
     SECP256K1_CHECKMEM_DEFINE(&ret, sizeof(ret));
     CHECK(ret == 0);
 
     memset(sender_sk, 0xff, sizeof(sender_sk));
     SECP256K1_CHECKMEM_UNDEFINE(sender_sk, sizeof(sender_sk));
-    ret = BK_FN(silentpayments_sender_create_outputs)(ctx, gen_out_fail_ptr, recip_ptrs, 1, outpoint36, NULL, 0, sk_ptrs, 1);
+    ret = SATP_FN(silentpayments_sender_create_outputs)(ctx, gen_out_fail_ptr, recip_ptrs, 1, outpoint36, NULL, 0, sk_ptrs, 1);
     SECP256K1_CHECKMEM_DEFINE(&ret, sizeof(ret));
     CHECK(ret == 0);
 
@@ -1020,31 +1020,31 @@ static void run_silentpayments_ctime_tests(void) {
      *    label_tweak classified (secret spend material). */
     memcpy(scan_sk, scan_sk_src, sizeof(scan_sk));
     SECP256K1_CHECKMEM_UNDEFINE(scan_sk, sizeof(scan_sk));
-    ret = BK_FN(silentpayments_recipient_label_create)(ctx, &label, label_tweak, scan_sk, 0);
+    ret = SATP_FN(silentpayments_recipient_label_create)(ctx, &label, label_tweak, scan_sk, 0);
     CHECK(ret == 1);
     SECP256K1_CHECKMEM_DEFINE(label_tweak, sizeof(label_tweak));
 
     memset(scan_sk, 0, sizeof(scan_sk));
     SECP256K1_CHECKMEM_UNDEFINE(scan_sk, sizeof(scan_sk));
-    ret = BK_FN(silentpayments_recipient_label_create)(ctx, &label, label_tweak, scan_sk, 1);
+    ret = SATP_FN(silentpayments_recipient_label_create)(ctx, &label, label_tweak, scan_sk, 1);
     CHECK(ret == 0);
     SECP256K1_CHECKMEM_DEFINE(label_tweak, sizeof(label_tweak));
 
     memset(scan_sk, 0xff, sizeof(scan_sk));
     SECP256K1_CHECKMEM_UNDEFINE(scan_sk, sizeof(scan_sk));
-    ret = BK_FN(silentpayments_recipient_label_create)(ctx, &label, label_tweak, scan_sk, 1);
+    ret = SATP_FN(silentpayments_recipient_label_create)(ctx, &label, label_tweak, scan_sk, 1);
     CHECK(ret == 0);
     SECP256K1_CHECKMEM_DEFINE(label_tweak, sizeof(label_tweak));
 
     /* 3. silentpayments_recipient_scan_outputs: direct scan, batch label lookup
      *    scan, zero scan key, and overflow scan key. */
-    CHECK(BK_FN(silentpayments_recipient_prevouts_summary_create)(ctx, &summary, outpoint36, prev_pk_ptrs, 1) == 1);
+    CHECK(SATP_FN(silentpayments_recipient_prevouts_summary_create)(ctx, &summary, outpoint36, prev_pk_ptrs, 1) == 1);
     tx_out_ptrs[0] = &gen_outs[2];
     tx_out_ptrs[1] = &gen_outs[0];
 
     memcpy(scan_sk, scan_sk_src, sizeof(scan_sk));
     SECP256K1_CHECKMEM_UNDEFINE(scan_sk, sizeof(scan_sk));
-    ret = BK_FN(silentpayments_recipient_scan_outputs)(ctx, found_out_ptrs, &n_found, tx_out_ptrs, 2, scan_sk, &summary, &spend_pk, NULL, NULL);
+    ret = SATP_FN(silentpayments_recipient_scan_outputs)(ctx, found_out_ptrs, &n_found, tx_out_ptrs, 2, scan_sk, &summary, &spend_pk, NULL, NULL);
     SECP256K1_CHECKMEM_DEFINE(&ret, sizeof(ret));
     SECP256K1_CHECKMEM_DEFINE(&n_found, sizeof(n_found));
     SECP256K1_CHECKMEM_DEFINE(found_outs, sizeof(found_outs));
@@ -1052,7 +1052,7 @@ static void run_silentpayments_ctime_tests(void) {
 
     memcpy(scan_sk, scan_sk_src, sizeof(scan_sk));
     SECP256K1_CHECKMEM_UNDEFINE(scan_sk, sizeof(scan_sk));
-    ret = BK_FN(silentpayments_recipient_scan_outputs)(ctx, found_out_ptrs, &n_found, tx_out_ptrs, 2, scan_sk, &summary, &spend_pk, ctime_sp_label_lookup, &lbl_ctx);
+    ret = SATP_FN(silentpayments_recipient_scan_outputs)(ctx, found_out_ptrs, &n_found, tx_out_ptrs, 2, scan_sk, &summary, &spend_pk, ctime_sp_label_lookup, &lbl_ctx);
     SECP256K1_CHECKMEM_DEFINE(&ret, sizeof(ret));
     SECP256K1_CHECKMEM_DEFINE(&n_found, sizeof(n_found));
     SECP256K1_CHECKMEM_DEFINE(found_outs, sizeof(found_outs));
@@ -1060,17 +1060,17 @@ static void run_silentpayments_ctime_tests(void) {
 
     memset(scan_sk, 0, sizeof(scan_sk));
     SECP256K1_CHECKMEM_UNDEFINE(scan_sk, sizeof(scan_sk));
-    ret = BK_FN(silentpayments_recipient_scan_outputs)(ctx, found_out_ptrs, &n_found, tx_out_ptrs, 1, scan_sk, &summary, &spend_pk, NULL, NULL);
+    ret = SATP_FN(silentpayments_recipient_scan_outputs)(ctx, found_out_ptrs, &n_found, tx_out_ptrs, 1, scan_sk, &summary, &spend_pk, NULL, NULL);
     SECP256K1_CHECKMEM_DEFINE(&ret, sizeof(ret));
     CHECK(ret == 0);
 
     memset(scan_sk, 0xff, sizeof(scan_sk));
     SECP256K1_CHECKMEM_UNDEFINE(scan_sk, sizeof(scan_sk));
-    ret = BK_FN(silentpayments_recipient_scan_outputs)(ctx, found_out_ptrs, &n_found, tx_out_ptrs, 1, scan_sk, &summary, &spend_pk, NULL, NULL);
+    ret = SATP_FN(silentpayments_recipient_scan_outputs)(ctx, found_out_ptrs, &n_found, tx_out_ptrs, 1, scan_sk, &summary, &spend_pk, NULL, NULL);
     SECP256K1_CHECKMEM_DEFINE(&ret, sizeof(ret));
     CHECK(ret == 0);
 
-    BK_FN(context_destroy)(ctx);
+    SATP_FN(context_destroy)(ctx);
 #endif
 }
 
@@ -1089,6 +1089,6 @@ int main(void) {
     run_ecdh_recovery_ctime_tests();
     run_musig_ctime_tests();
     run_silentpayments_ctime_tests();
-    printf("%s: ctime tests passed\n", BK_NAME);
+    printf("%s: ctime tests passed\n", SATP_NAME);
     return EXIT_SUCCESS;
 }

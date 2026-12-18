@@ -3,22 +3,22 @@
  * file COPYING or https://www.opensource.org/licenses/mit-license.php.*
  ***********************************************************************/
 
-/* Unit tests for one curve, selected with -DBK_CURVE=383|511|521|256. Expected
+/* Unit tests for one curve, selected with -DSATP_CURVE=383|511|521|256. Expected
  * values come from tools/gen_testdata.py (Python integers). */
 
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 
-#include "bk_curve.h"
-#include "bk_testrand.h"
+#include "curve.h"
+#include "testrand.h"
 #include "field_impl.h"
-#if BK_CURVE != 256
+#if SATP_CURVE != 256
 #include "scalar_impl.h"
 #include "group_impl.h"
 #endif
 
-#if BK_CURVE == 521
+#if SATP_CURVE == 521
 #include "testdata/satp521d1.h"
 #define CURVE_NAME "satp521d1"
 #else
@@ -26,9 +26,9 @@
 #define CURVE_NAME "secp256k1 (generic field)"
 #endif
 
-#ifndef BK_SPARE_BITS
+#ifndef SATP_SPARE_BITS
 /* secp256k1 has no spare bits; clearing the top bit keeps test values below p. */
-#define BK_SPARE_BITS 1
+#define SATP_SPARE_BITS 1
 #endif
 
 static int failures = 0;
@@ -49,22 +49,22 @@ static void load(secp256k1_fe *r, const unsigned char *b) {
 }
 
 static int fe_is(secp256k1_fe *a, const unsigned char *want) {
-    unsigned char got[BK_FE_BYTES];
+    unsigned char got[SATP_FE_BYTES];
     secp256k1_fe_normalize(a);
     secp256k1_fe_get_bytes(got, a);
-    return memcmp(got, want, BK_FE_BYTES) == 0;
+    return memcmp(got, want, SATP_FE_BYTES) == 0;
 }
 
 static void test_field(void) {
     int i;
     for (i = 0; i < TD_FE_COUNT; i++) {
         secp256k1_fe a, b, r, t;
-        unsigned char buf[BK_FE_BYTES];
+        unsigned char buf[SATP_FE_BYTES];
         load(&a, td_fe_a[i]);
         load(&b, td_fe_b[i]);
 
         secp256k1_fe_get_bytes(buf, &a);
-        CHECK_T(memcmp(buf, td_fe_a[i], BK_FE_BYTES) == 0, "bytes roundtrip", i);
+        CHECK_T(memcmp(buf, td_fe_a[i], SATP_FE_BYTES) == 0, "bytes roundtrip", i);
 
         secp256k1_fe_mul(&r, &a, &b);
         CHECK_T(fe_is(&r, td_fe_mul[i]), "mul", i);
@@ -80,7 +80,7 @@ static void test_field(void) {
         CHECK_T(fe_is(&r, td_fe_half[i]), "half", i);
         {
             secp256k1_fe u = a, v = a;
-            unsigned char x1[BK_FE_BYTES], x2[BK_FE_BYTES];
+            unsigned char x1[SATP_FE_BYTES], x2[SATP_FE_BYTES];
             secp256k1_fe_mul_int(&u, 3);
             secp256k1_fe_half(&u);
             secp256k1_fe_mul_3_half(&v);
@@ -88,7 +88,7 @@ static void test_field(void) {
             secp256k1_fe_normalize(&v);
             secp256k1_fe_get_bytes(x1, &u);
             secp256k1_fe_get_bytes(x2, &v);
-            CHECK_T(memcmp(x1, x2, BK_FE_BYTES) == 0, "mul_3_half", i);
+            CHECK_T(memcmp(x1, x2, SATP_FE_BYTES) == 0, "mul_3_half", i);
         }
         secp256k1_fe_inv(&r, &a);
         CHECK_T(fe_is(&r, td_fe_inv[i]), "inv", i);
@@ -101,7 +101,7 @@ static void test_field(void) {
         /* sub agrees with negate and add, in both orders and aliased. */
         {
             secp256k1_fe u, v;
-            unsigned char x1[BK_FE_BYTES], x2[BK_FE_BYTES];
+            unsigned char x1[SATP_FE_BYTES], x2[SATP_FE_BYTES];
             secp256k1_fe_negate(&u, &b, 1);
             secp256k1_fe_add(&u, &a);
             secp256k1_fe_sub(&v, &a, &b, 1);
@@ -109,12 +109,12 @@ static void test_field(void) {
             secp256k1_fe_normalize(&v);
             secp256k1_fe_get_bytes(x1, &u);
             secp256k1_fe_get_bytes(x2, &v);
-            CHECK_T(memcmp(x1, x2, BK_FE_BYTES) == 0, "sub a - b", i);
+            CHECK_T(memcmp(x1, x2, SATP_FE_BYTES) == 0, "sub a - b", i);
             v = b;
             secp256k1_fe_sub(&v, &a, &v, 1);
             secp256k1_fe_normalize(&v);
             secp256k1_fe_get_bytes(x2, &v);
-            CHECK_T(memcmp(x1, x2, BK_FE_BYTES) == 0, "sub a - b, r aliases b", i);
+            CHECK_T(memcmp(x1, x2, SATP_FE_BYTES) == 0, "sub a - b, r aliases b", i);
             v = a;
             secp256k1_fe_sub(&v, &v, &a, 1);
             CHECK_T(secp256k1_fe_normalizes_to_zero(&v), "sub a - a", i);
@@ -126,12 +126,12 @@ static void test_field(void) {
             secp256k1_fe_normalize(&v);
             secp256k1_fe_get_bytes(x1, &u);
             secp256k1_fe_get_bytes(x2, &v);
-            CHECK_T(memcmp(x1, x2, BK_FE_BYTES) == 0, "sub2 a - 2b", i);
+            CHECK_T(memcmp(x1, x2, SATP_FE_BYTES) == 0, "sub2 a - 2b", i);
             v = b;
             secp256k1_fe_sub2(&v, &a, &v, 1);
             secp256k1_fe_normalize(&v);
             secp256k1_fe_get_bytes(x2, &v);
-            CHECK_T(memcmp(x1, x2, BK_FE_BYTES) == 0, "sub2 a - 2b, r aliases b", i);
+            CHECK_T(memcmp(x1, x2, SATP_FE_BYTES) == 0, "sub2 a - 2b, r aliases b", i);
         }
 
         /* normalizes_to_zero on a + (-a), at magnitude 2. */
@@ -156,7 +156,7 @@ static void test_field(void) {
         secp256k1_fe_mul(&r, &a, &b);
         secp256k1_fe_normalize_var(&r);
         secp256k1_fe_get_bytes(buf, &r);
-        CHECK_T(memcmp(buf, td_fe_mul[i], BK_FE_BYTES) == 0, "normalize_var", i);
+        CHECK_T(memcmp(buf, td_fe_mul[i], SATP_FE_BYTES) == 0, "normalize_var", i);
     }
     /* Limbs at their magnitude bounds. */
     {
@@ -178,9 +178,9 @@ static void test_field(void) {
         secp256k1_fe_get_bounds(&r, 32);
         secp256k1_fe_normalize_var(&r);
         {
-            unsigned char buf[BK_FE_BYTES];
+            unsigned char buf[SATP_FE_BYTES];
             secp256k1_fe_get_bytes(buf, &r);
-            CHECK_T(memcmp(buf, td_fe_bounds[2], BK_FE_BYTES) == 0, "normalize_var bounds(32)", 2);
+            CHECK_T(memcmp(buf, td_fe_bounds[2], SATP_FE_BYTES) == 0, "normalize_var bounds(32)", 2);
         }
         secp256k1_fe_get_bounds(&a, 31);
         secp256k1_fe_negate(&r, &a, 31);
@@ -189,7 +189,7 @@ static void test_field(void) {
          * add. A small a leaves no slack to hide a short multiple of p. */
         {
             secp256k1_fe u, v, w;
-            unsigned char x1[BK_FE_BYTES], x2[BK_FE_BYTES];
+            unsigned char x1[SATP_FE_BYTES], x2[SATP_FE_BYTES];
             secp256k1_fe_set_int(&u, 0);
             secp256k1_fe_get_bounds(&w, 30);
             secp256k1_fe_sub(&v, &u, &w, 30);
@@ -199,7 +199,7 @@ static void test_field(void) {
             secp256k1_fe_normalize(&w);
             secp256k1_fe_get_bytes(x1, &v);
             secp256k1_fe_get_bytes(x2, &w);
-            CHECK_T(memcmp(x1, x2, BK_FE_BYTES) == 0, "sub 0 - bounds(30)", 0);
+            CHECK_T(memcmp(x1, x2, SATP_FE_BYTES) == 0, "sub 0 - bounds(30)", 0);
             /* and sub2: 0 - 2*bounds(15) */
             secp256k1_fe_get_bounds(&w, 15);
             secp256k1_fe_sub2(&v, &u, &w, 15);
@@ -209,7 +209,7 @@ static void test_field(void) {
             secp256k1_fe_normalize(&w);
             secp256k1_fe_get_bytes(x1, &v);
             secp256k1_fe_get_bytes(x2, &w);
-            CHECK_T(memcmp(x1, x2, BK_FE_BYTES) == 0, "sub2 0 - 2*bounds(15)", 0);
+            CHECK_T(memcmp(x1, x2, SATP_FE_BYTES) == 0, "sub2 0 - 2*bounds(15)", 0);
         }
         secp256k1_fe_get_bounds(&r, 31);
         secp256k1_fe_half(&r);
@@ -256,20 +256,20 @@ static void test_field(void) {
                         "is_square_var mag 32", k);
             }
         }
-#ifdef BK_FE_HAS_MUL_LOW
-        /* Direct limb-bound edge tests for bk_fe_mul_low (Regime 1, Regime 2,
+#ifdef SATP_FE_HAS_MUL_LOW
+        /* Direct limb-bound edge tests for satp_fe_mul_low (Regime 1, Regime 2,
          * r == a aliasing, chained calls, and normal table inputs). */
         {
             secp256k1_fe a_hi, b_hi, an, bn, got, ref;
             int k, j;
             /* Regime 1 max: a[0..N-2] <= M+256, a[N-1] <= 2*TOPM;
              * b[0..N-2] <= 15*M+256, b[N-1] <= 15*TOPM+256. */
-            for (j = 0; j < BK_FE_N - 1; j++) {
-                a_hi.n[j] = BK_FE_M + 256;
-                b_hi.n[j] = 15 * BK_FE_M + 256;
+            for (j = 0; j < SATP_FE_N - 1; j++) {
+                a_hi.n[j] = SATP_FE_M + 256;
+                b_hi.n[j] = 15 * SATP_FE_M + 256;
             }
-            a_hi.n[BK_FE_N - 1] = 2 * BK_FE_TOPM;
-            b_hi.n[BK_FE_N - 1] = 15 * BK_FE_TOPM + 256;
+            a_hi.n[SATP_FE_N - 1] = 2 * SATP_FE_TOPM;
+            b_hi.n[SATP_FE_N - 1] = 15 * SATP_FE_TOPM + 256;
 #ifdef VERIFY
             a_hi.magnitude = 1; a_hi.normalized = 0;
             b_hi.magnitude = 8; b_hi.normalized = 0;
@@ -277,20 +277,20 @@ static void test_field(void) {
             an = a_hi; bn = b_hi;
             secp256k1_fe_normalize(&an); secp256k1_fe_normalize(&bn);
             secp256k1_fe_mul(&ref, &an, &bn);
-            bk_fe_mul_low(&got, &a_hi, &b_hi);
+            satp_fe_mul_low(&got, &a_hi, &b_hi);
             CHECK_T(secp256k1_fe_equal(&ref, &got), "mul_low regime1 max", 0);
             got = a_hi;
-            bk_fe_mul_low(&got, &got, &b_hi);
+            satp_fe_mul_low(&got, &got, &b_hi);
             CHECK_T(secp256k1_fe_equal(&ref, &got), "mul_low regime1 alias", 0);
 
             /* Regime 2 max: a[0..N-2] <= 5*M/2+256, a[N-1] <= 5*TOPM/2+256;
-             * b[0..N-2] <= 5*M+768, b[N-1] <= 5*TOPM+3*BK_FE_FRESH_TOP_EXCESS. */
-            for (j = 0; j < BK_FE_N - 1; j++) {
-                a_hi.n[j] = (5 * BK_FE_M) / 2 + 256;
-                b_hi.n[j] = 5 * BK_FE_M + 768;
+             * b[0..N-2] <= 5*M+768, b[N-1] <= 5*TOPM+3*SATP_FE_FRESH_TOP_EXCESS. */
+            for (j = 0; j < SATP_FE_N - 1; j++) {
+                a_hi.n[j] = (5 * SATP_FE_M) / 2 + 256;
+                b_hi.n[j] = 5 * SATP_FE_M + 768;
             }
-            a_hi.n[BK_FE_N - 1] = (5 * BK_FE_TOPM) / 2 + 256;
-            b_hi.n[BK_FE_N - 1] = 5 * BK_FE_TOPM + 3 * BK_FE_FRESH_TOP_EXCESS;
+            a_hi.n[SATP_FE_N - 1] = (5 * SATP_FE_TOPM) / 2 + 256;
+            b_hi.n[SATP_FE_N - 1] = 5 * SATP_FE_TOPM + 3 * SATP_FE_FRESH_TOP_EXCESS;
 #ifdef VERIFY
             a_hi.magnitude = 2; a_hi.normalized = 0;
             b_hi.magnitude = 3; b_hi.normalized = 0;
@@ -298,51 +298,51 @@ static void test_field(void) {
             an = a_hi; bn = b_hi;
             secp256k1_fe_normalize(&an); secp256k1_fe_normalize(&bn);
             secp256k1_fe_mul(&ref, &an, &bn);
-            bk_fe_mul_low(&got, &a_hi, &b_hi);
+            satp_fe_mul_low(&got, &a_hi, &b_hi);
             CHECK_T(secp256k1_fe_equal(&ref, &got), "mul_low regime2 max", 0);
             got = a_hi;
-            bk_fe_mul_low(&got, &got, &b_hi);
+            satp_fe_mul_low(&got, &got, &b_hi);
             CHECK_T(secp256k1_fe_equal(&ref, &got), "mul_low regime2 alias", 0);
             /* Chained mul_low (output feeds back as a, matching fe_bench). */
-            bk_fe_mul_low(&got, &got, &b_hi);
+            satp_fe_mul_low(&got, &got, &b_hi);
             secp256k1_fe_mul(&ref, &ref, &bn);
             CHECK_T(secp256k1_fe_equal(&ref, &got), "mul_low chained", 0);
 
             for (k = 0; k < TD_FE_COUNT; k++) {
                 load(&an, td_fe_a[k]);
                 load(&bn, td_fe_b[k]);
-                bk_fe_mul_low(&got, &an, &bn);
+                satp_fe_mul_low(&got, &an, &bn);
                 CHECK_T(fe_is(&got, td_fe_mul[k]), "mul_low table", k);
             }
         }
 #endif
-#ifdef BK_FE_HAS_SQR_LOW
-        /* Direct limb-bound edge tests for bk_fe_sqr_low (a[0..N-2] <= 3*M+256,
+#ifdef SATP_FE_HAS_SQR_LOW
+        /* Direct limb-bound edge tests for satp_fe_sqr_low (a[0..N-2] <= 3*M+256,
          * a[N-1] <= 4*TOPM), including r == a aliasing and chained calls. */
         {
             secp256k1_fe a_hi, an, got, ref;
             int k, j;
-            for (j = 0; j < BK_FE_N - 1; j++) {
-                a_hi.n[j] = 3 * BK_FE_M + 256;
+            for (j = 0; j < SATP_FE_N - 1; j++) {
+                a_hi.n[j] = 3 * SATP_FE_M + 256;
             }
-            a_hi.n[BK_FE_N - 1] = 4 * BK_FE_TOPM;
+            a_hi.n[SATP_FE_N - 1] = 4 * SATP_FE_TOPM;
 #ifdef VERIFY
             a_hi.magnitude = 2; a_hi.normalized = 0;
 #endif
             an = a_hi;
             secp256k1_fe_normalize(&an);
             secp256k1_fe_sqr(&ref, &an);
-            bk_fe_sqr_low(&got, &a_hi);
+            satp_fe_sqr_low(&got, &a_hi);
             CHECK_T(secp256k1_fe_equal(&ref, &got), "sqr_low max", 0);
             got = a_hi;
-            bk_fe_sqr_low(&got, &got);
+            satp_fe_sqr_low(&got, &got);
             CHECK_T(secp256k1_fe_equal(&ref, &got), "sqr_low max alias", 0);
-            bk_fe_sqr_low(&got, &got);
+            satp_fe_sqr_low(&got, &got);
             secp256k1_fe_sqr(&ref, &ref);
             CHECK_T(secp256k1_fe_equal(&ref, &got), "sqr_low chained", 0);
             for (k = 0; k < TD_FE_COUNT; k++) {
                 load(&an, td_fe_a[k]);
-                bk_fe_sqr_low(&got, &an);
+                satp_fe_sqr_low(&got, &an);
                 CHECK_T(fe_is(&got, td_fe_sqr[k]), "sqr_low table", k);
             }
         }
@@ -359,7 +359,7 @@ static void test_field(void) {
     {
         int j;
         secp256k1_fe r, expected;
-        unsigned char buf[BK_FE_BYTES];
+        unsigned char buf[SATP_FE_BYTES];
         for (j = 0; j < TD_FE_COUNT; j++) {
             secp256k1_fe_set_bytes_mod(&r, td_fe_a[j]);
             CHECK_T(fe_is(&r, td_fe_a[j]), "set_bytes_mod valid", j);
@@ -367,10 +367,10 @@ static void test_field(void) {
         /* p reduces to 0; p + 1 reduces to 1. */
         secp256k1_fe_set_bytes_mod(&r, td_fe_reject[0]);
         CHECK_T(secp256k1_fe_normalizes_to_zero(&r), "set_bytes_mod p == 0", 0);
-        memcpy(buf, td_fe_reject[0], BK_FE_BYTES);
+        memcpy(buf, td_fe_reject[0], SATP_FE_BYTES);
         {
             int k;
-            for (k = BK_FE_BYTES - 1; k >= 0; k--) {
+            for (k = SATP_FE_BYTES - 1; k >= 0; k--) {
                 buf[k] += 1;
                 if (buf[k] != 0) break;
             }
@@ -379,31 +379,31 @@ static void test_field(void) {
         secp256k1_fe_set_int(&expected, 1);
         CHECK_T(secp256k1_fe_equal(&r, &expected), "set_bytes_mod p+1 == 1", 0);
         /* All 0xFF: (2^(8*L) - 1) + 1 == 2^(8*L) == 2^(8*L - K) * C (mod p). */
-        memset(buf, 0xFF, BK_FE_BYTES);
+        memset(buf, 0xFF, SATP_FE_BYTES);
         secp256k1_fe_set_bytes_mod(&r, buf);
         secp256k1_fe_add_int(&r, 1);
         {
-            unsigned char cbytes[BK_FE_BYTES];
-            uint64_t val = (uint64_t)BK_FE_C << (8 * BK_FE_BYTES - BK_FE_K);
+            unsigned char cbytes[SATP_FE_BYTES];
+            uint64_t val = (uint64_t)SATP_FE_C << (8 * SATP_FE_BYTES - SATP_FE_K);
             int k;
-            memset(cbytes, 0, BK_FE_BYTES);
+            memset(cbytes, 0, SATP_FE_BYTES);
             for (k = 0; k < 8; k++) {
-                cbytes[BK_FE_BYTES - 1 - k] = (unsigned char)(val >> (8 * k));
+                cbytes[SATP_FE_BYTES - 1 - k] = (unsigned char)(val >> (8 * k));
             }
             load(&expected, cbytes);
             CHECK_T(secp256k1_fe_equal(&expected, &r), "set_bytes_mod all-0xFF", 0);
         }
         /* Top bit only (0x80, 0x00, ...): 2^(8*L - 1) == C (mod p) when K == 8*L - 1. */
-        if (BK_FE_K == 8 * BK_FE_BYTES - 1) {
-            unsigned char cbytes[BK_FE_BYTES];
-            uint64_t val = (uint64_t)BK_FE_C;
+        if (SATP_FE_K == 8 * SATP_FE_BYTES - 1) {
+            unsigned char cbytes[SATP_FE_BYTES];
+            uint64_t val = (uint64_t)SATP_FE_C;
             int k;
-            memset(buf, 0, BK_FE_BYTES);
+            memset(buf, 0, SATP_FE_BYTES);
             buf[0] = 0x80;
             secp256k1_fe_set_bytes_mod(&r, buf);
-            memset(cbytes, 0, BK_FE_BYTES);
+            memset(cbytes, 0, SATP_FE_BYTES);
             for (k = 0; k < 8; k++) {
-                cbytes[BK_FE_BYTES - 1 - k] = (unsigned char)(val >> (8 * k));
+                cbytes[SATP_FE_BYTES - 1 - k] = (unsigned char)(val >> (8 * k));
             }
             load(&expected, cbytes);
             CHECK_T(secp256k1_fe_equal(&expected, &r), "set_bytes_mod 2^K == C", 0);
@@ -419,7 +419,7 @@ static void test_field(void) {
 
         /* Powers of 2 across the full field bitwidth, and their negations. */
         secp256k1_fe_set_int(&a, 1);
-        for (j = 0; j < BK_FE_K; j++) {
+        for (j = 0; j < SATP_FE_K; j++) {
             secp256k1_fe neg_a;
             secp256k1_fe_inv(&inv_ct, &a);
             secp256k1_fe_inv_var(&inv_v, &a);
@@ -440,12 +440,12 @@ static void test_field(void) {
 
         /* Alternating bit patterns and Fibonacci-like sequence (high divstep counts). */
         {
-            unsigned char pat[BK_FE_BYTES];
-            memset(pat, 0x55, BK_FE_BYTES);
-            pat[0] &= (unsigned char)(0xff >> BK_SPARE_BITS);
+            unsigned char pat[SATP_FE_BYTES];
+            memset(pat, 0x55, SATP_FE_BYTES);
+            pat[0] &= (unsigned char)(0xff >> SATP_SPARE_BITS);
             load(&cur, pat);
-            memset(pat, 0xAA, BK_FE_BYTES);
-            pat[0] &= (unsigned char)(0x7f >> BK_SPARE_BITS);
+            memset(pat, 0xAA, SATP_FE_BYTES);
+            pat[0] &= (unsigned char)(0x7f >> SATP_SPARE_BITS);
             load(&prev, pat);
             for (j = 0; j < 64; j++) {
                 secp256k1_fe next;
@@ -481,13 +481,13 @@ static void test_field(void) {
         {
             uint64_t seed = 0x243f6a8885a308d3ULL;
             for (j = 0; j < 128; j++) {
-                unsigned char buf[BK_FE_BYTES];
+                unsigned char buf[SATP_FE_BYTES];
                 int k;
-                for (k = 0; k < BK_FE_BYTES; k++) {
+                for (k = 0; k < SATP_FE_BYTES; k++) {
                     seed = seed * 6364136223846793005ULL + 1442695040888963407ULL;
                     buf[k] = (unsigned char)(seed >> 56);
                 }
-                buf[0] &= (unsigned char)(0x7f >> BK_SPARE_BITS);
+                buf[0] &= (unsigned char)(0x7f >> SATP_SPARE_BITS);
                 load(&a, buf);
                 secp256k1_fe_inv(&inv_ct, &a);
                 secp256k1_fe_inv_var(&inv_v, &a);
@@ -499,14 +499,14 @@ static void test_field(void) {
             }
         }
     }
-#if BK_CURVE != 256
+#if SATP_CURVE != 256
     /* Exercise modinv64 / modinv32 directly against the dense group order n
      * (whose middle limbs are non-trivial, unlike p = 2^K - C). */
     {
 #if defined(SECP256K1_WIDEMUL_INT128)
         static const secp256k1_modinv64_modinfo modinfo_n = {
-            {BK_MODINV64_N},
-            BK_MODINV64_N_INV62
+            {SATP_MODINV64_N},
+            SATP_MODINV64_N_INV62
         };
         int j;
         for (j = 0; j < 32; j++) {
@@ -528,11 +528,11 @@ static void test_field(void) {
             } else {
                 /* Crafted dense values < n with varied top/middle limbs. */
                 uint64_t seed = (uint64_t)j * 0x9e3779b97f4a7c15ULL + 1;
-                for (k = 0; k < BK_MODINV64_LIMBS - 1; k++) {
+                for (k = 0; k < SATP_MODINV64_LIMBS - 1; k++) {
                     seed = seed * 6364136223846793005ULL + 1;
                     orig.v[k] = (int64_t)(seed & (UINT64_MAX >> 2));
                 }
-                orig.v[BK_MODINV64_LIMBS - 1] = modinfo_n.modulus.v[BK_MODINV64_LIMBS - 1] >> 1;
+                orig.v[SATP_MODINV64_LIMBS - 1] = modinfo_n.modulus.v[SATP_MODINV64_LIMBS - 1] >> 1;
             }
             x_ct = orig;
             x_v = orig;
@@ -543,7 +543,7 @@ static void test_field(void) {
             secp256k1_modinv64(&x_ct, &modinfo_n);
             CHECK_T(memcmp(&x_ct, &orig, sizeof(x_ct)) == 0, "modinv64(n) inv(inv(x)) == x", j);
         }
-        /* T-06: Odd moduli across varied bit widths (3 <= m < 2^BK_FE_K).
+        /* T-06: Odd moduli across varied bit widths (3 <= m < 2^SATP_FE_K).
          * modinfo stores m^-1 mod 2^62 (Newton's method: inv *= 2 - m * inv).
          * Every tested nonzero x in {1, 2, m-1, (m+1)/2} is coprime to any odd m >= 3. */
         {
@@ -557,14 +557,14 @@ static void test_field(void) {
                 if (m_idx < 4) {
                     mi.modulus.v[0] = (int64_t)small_mods[m_idx];
                 } else {
-                    int bitlen = 8 + (int)bk_testrand_int(BK_FE_K - 8);
+                    int bitlen = 8 + (int)satp_testrand_int(SATP_FE_K - 8);
                     top_limb = (bitlen - 1) / 62;
                     top_bits = bitlen - 62 * top_limb;
                     for (k = 0; k < top_limb; k++) {
-                        mi.modulus.v[k] = (int64_t)(bk_testrand_bits(31) | ((uint64_t)bk_testrand_bits(31) << 31));
+                        mi.modulus.v[k] = (int64_t)(satp_testrand_bits(31) | ((uint64_t)satp_testrand_bits(31) << 31));
                     }
                     mi.modulus.v[top_limb] = (int64_t)(((uint64_t)1 << (top_bits - 1)) |
-                        ((top_bits > 1) ? ((bk_testrand_bits(31) | ((uint64_t)bk_testrand_bits(31) << 31)) & (((uint64_t)1 << (top_bits - 1)) - 1)) : 0));
+                        ((top_bits > 1) ? ((satp_testrand_bits(31) | ((uint64_t)satp_testrand_bits(31) << 31)) & (((uint64_t)1 << (top_bits - 1)) - 1)) : 0));
                     mi.modulus.v[0] |= 1;
                 }
                 m0 = (uint64_t)mi.modulus.v[0];
@@ -589,13 +589,13 @@ static void test_field(void) {
                     } else {
                         /* (m + 1) / 2 == 2^-1 mod m for every odd m >= 3. */
                         int64_t carry = 1;
-                        for (l = 0; l < BK_MODINV64_LIMBS; l++) {
+                        for (l = 0; l < SATP_MODINV64_LIMBS; l++) {
                             int64_t sum = mi.modulus.v[l] + carry;
                             half_m.v[l] = sum & (int64_t)(UINT64_MAX >> 2);
                             carry = sum >> 62;
                         }
-                        for (l = 0; l < BK_MODINV64_LIMBS; l++) {
-                            int64_t lo_next = (l + 1 < BK_MODINV64_LIMBS) ? (half_m.v[l + 1] & 1) : 0;
+                        for (l = 0; l < SATP_MODINV64_LIMBS; l++) {
+                            int64_t lo_next = (l + 1 < SATP_MODINV64_LIMBS) ? (half_m.v[l + 1] & 1) : 0;
                             orig.v[l] = (half_m.v[l] >> 1) | (lo_next << 61);
                         }
                     }
@@ -618,8 +618,8 @@ static void test_field(void) {
         }
 #elif defined(SECP256K1_WIDEMUL_INT64)
         static const secp256k1_modinv32_modinfo modinfo_n = {
-            {BK_MODINV32_N},
-            BK_MODINV32_N_INV30
+            {SATP_MODINV32_N},
+            SATP_MODINV32_N_INV30
         };
         int j;
         for (j = 0; j < 32; j++) {
@@ -638,11 +638,11 @@ static void test_field(void) {
                 orig.v[0] -= 2;
             } else {
                 uint64_t seed = (uint64_t)j * 0x9e3779b97f4a7c15ULL + 1;
-                for (k = 0; k < BK_MODINV32_LIMBS - 1; k++) {
+                for (k = 0; k < SATP_MODINV32_LIMBS - 1; k++) {
                     seed = seed * 6364136223846793005ULL + 1;
                     orig.v[k] = (int32_t)(seed & (UINT32_MAX >> 2));
                 }
-                orig.v[BK_MODINV32_LIMBS - 1] = modinfo_n.modulus.v[BK_MODINV32_LIMBS - 1] >> 1;
+                orig.v[SATP_MODINV32_LIMBS - 1] = modinfo_n.modulus.v[SATP_MODINV32_LIMBS - 1] >> 1;
             }
             x_ct = orig;
             x_v = orig;
@@ -652,7 +652,7 @@ static void test_field(void) {
             secp256k1_modinv32(&x_ct, &modinfo_n);
             CHECK_T(memcmp(&x_ct, &orig, sizeof(x_ct)) == 0, "modinv32(n) inv(inv(x)) == x", j);
         }
-        /* T-06: Odd moduli across varied bit widths (3 <= m < 2^BK_FE_K); every
+        /* T-06: Odd moduli across varied bit widths (3 <= m < 2^SATP_FE_K); every
          * tested nonzero x in {1, 2, m-1, (m+1)/2} is coprime to any odd m >= 3. */
         {
             static const uint32_t small_mods[4] = { 3UL, 5UL, 65537UL, ((uint32_t)1 << 29) - 1 };
@@ -665,14 +665,14 @@ static void test_field(void) {
                 if (m_idx < 4) {
                     mi.modulus.v[0] = (int32_t)small_mods[m_idx];
                 } else {
-                    int bitlen = 8 + (int)bk_testrand_int(BK_FE_K - 8);
+                    int bitlen = 8 + (int)satp_testrand_int(SATP_FE_K - 8);
                     top_limb = (bitlen - 1) / 30;
                     top_bits = bitlen - 30 * top_limb;
                     for (k = 0; k < top_limb; k++) {
-                        mi.modulus.v[k] = (int32_t)bk_testrand_bits(30);
+                        mi.modulus.v[k] = (int32_t)satp_testrand_bits(30);
                     }
                     mi.modulus.v[top_limb] = (int32_t)(((uint32_t)1 << (top_bits - 1)) |
-                        ((top_bits > 1) ? ((uint32_t)bk_testrand_bits(30) & (((uint32_t)1 << (top_bits - 1)) - 1)) : (uint32_t)0));
+                        ((top_bits > 1) ? ((uint32_t)satp_testrand_bits(30) & (((uint32_t)1 << (top_bits - 1)) - 1)) : (uint32_t)0));
                     mi.modulus.v[0] |= 1;
                 }
                 m0 = (uint32_t)mi.modulus.v[0];
@@ -694,13 +694,13 @@ static void test_field(void) {
                         orig.v[0] = 2;
                     } else {
                         int32_t carry = 1;
-                        for (l = 0; l < BK_MODINV32_LIMBS; l++) {
+                        for (l = 0; l < SATP_MODINV32_LIMBS; l++) {
                             int32_t sum = mi.modulus.v[l] + carry;
                             half_m.v[l] = sum & (int32_t)(UINT32_MAX >> 2);
                             carry = sum >> 30;
                         }
-                        for (l = 0; l < BK_MODINV32_LIMBS; l++) {
-                            int32_t lo_next = (l + 1 < BK_MODINV32_LIMBS) ? (half_m.v[l + 1] & 1) : 0;
+                        for (l = 0; l < SATP_MODINV32_LIMBS; l++) {
+                            int32_t lo_next = (l + 1 < SATP_MODINV32_LIMBS) ? (half_m.v[l + 1] & 1) : 0;
                             orig.v[l] = (half_m.v[l] >> 1) | (lo_next << 29);
                         }
                     }
@@ -729,16 +729,16 @@ static void test_field(void) {
 static int fe_is_square_euler_ref(const secp256k1_fe *x) {
     secp256k1_fe xn = *x, t;
     secp256k1_fe_normalize_weak(&xn);
-    bk_fe_pow_schedule(&t, &xn, BK_FE_POW_LEGENDRE_ONES, BK_FE_POW_LEGENDRE_LOWBITS, BK_FE_POW_LEGENDRE_LOW);
+    satp_fe_pow_schedule(&t, &xn, SATP_FE_POW_LEGENDRE_ONES, SATP_FE_POW_LEGENDRE_LOWBITS, SATP_FE_POW_LEGENDRE_LOW);
     secp256k1_fe_normalize_var(&t);
     {
-        unsigned char b[BK_FE_BYTES];
+        unsigned char b[SATP_FE_BYTES];
         int i;
         secp256k1_fe_get_bytes(b, &t);
-        for (i = 0; i < BK_FE_BYTES - 1; i++) {
+        for (i = 0; i < SATP_FE_BYTES - 1; i++) {
             if (b[i] != 0) return 0;
         }
-        return b[BK_FE_BYTES - 1] <= 1;
+        return b[SATP_FE_BYTES - 1] <= 1;
     }
 }
 
@@ -786,8 +786,8 @@ static void test_fe_is_square_jacobi(int count) {
 
     /* Powers of 2 and -2^j across boundary and strided bit positions. */
     secp256k1_fe_set_int(&a, 1);
-    for (i = 0; i < BK_FE_K; i++) {
-        if (i <= 2 || i >= BK_FE_K - 2 || (i % 13) == 0) {
+    for (i = 0; i < SATP_FE_K; i++) {
+        if (i <= 2 || i >= SATP_FE_K - 2 || (i % 13) == 0) {
             check_is_square_all(&a, "jacobi is_square(2^j)", i);
             secp256k1_fe_negate(&neg, &a, 1);
             check_is_square_all(&neg, "jacobi is_square(-2^j)", i);
@@ -798,13 +798,13 @@ static void test_fe_is_square_jacobi(int count) {
 
     /* Alternating / Fibonacci sequence (high divstep counts). */
     {
-        unsigned char pat[BK_FE_BYTES];
+        unsigned char pat[SATP_FE_BYTES];
         secp256k1_fe cur, prev, next;
-        memset(pat, 0x55, BK_FE_BYTES);
-        pat[0] &= (unsigned char)(0xff >> BK_SPARE_BITS);
+        memset(pat, 0x55, SATP_FE_BYTES);
+        pat[0] &= (unsigned char)(0xff >> SATP_SPARE_BITS);
         load(&cur, pat);
-        memset(pat, 0xAA, BK_FE_BYTES);
-        pat[0] &= (unsigned char)(0x7f >> BK_SPARE_BITS);
+        memset(pat, 0xAA, SATP_FE_BYTES);
+        pat[0] &= (unsigned char)(0x7f >> SATP_SPARE_BITS);
         load(&prev, pat);
         for (i = 0; i < 16; i++) {
             check_is_square_all(&cur, "jacobi is_square(fib)", i);
@@ -818,11 +818,11 @@ static void test_fe_is_square_jacobi(int count) {
 
     /* Random differential checks + square/neg-square + Legendre multiplicativity. */
     for (i = 0; i < count; i++) {
-        unsigned char buf[BK_FE_BYTES];
+        unsigned char buf[SATP_FE_BYTES];
         int sa, sb, sab;
-        bk_testrand_bytes_test(buf, BK_FE_BYTES);
+        satp_testrand_bytes_test(buf, SATP_FE_BYTES);
         secp256k1_fe_set_bytes_mod(&a, buf);
-        bk_testrand_bytes_test(buf, BK_FE_BYTES);
+        satp_testrand_bytes_test(buf, SATP_FE_BYTES);
         secp256k1_fe_set_bytes_mod(&b, buf);
 
         if (i < 16) {
@@ -845,13 +845,13 @@ static void test_fe_is_square_jacobi(int count) {
         }
     }
 
-#if BK_CURVE != 256
+#if SATP_CURVE != 256
     /* Direct jacobi{64,32}_maybe_var checks against the dense group order n. */
     {
 #if defined(SECP256K1_WIDEMUL_INT128)
         static const secp256k1_modinv64_modinfo modinfo_n = {
-            {BK_MODINV64_N},
-            BK_MODINV64_N_INV62
+            {SATP_MODINV64_N},
+            SATP_MODINV64_N_INV62
         };
         int n_mod4_sign = 1 - (int)(modinfo_n.modulus.v[0] & 2);
         secp256k1_modinv64_signed62 x;
@@ -866,8 +866,8 @@ static void test_fe_is_square_jacobi(int count) {
         CHECK_T(jac == 0 || jac == n_mod4_sign, "jacobi64(-1|n)", 0);
 #elif defined(SECP256K1_WIDEMUL_INT64)
         static const secp256k1_modinv32_modinfo modinfo_n = {
-            {BK_MODINV32_N},
-            BK_MODINV32_N_INV30
+            {SATP_MODINV32_N},
+            SATP_MODINV32_N_INV30
         };
         int n_mod4_sign = 1 - (int)(modinfo_n.modulus.v[0] & 2);
         secp256k1_modinv32_signed30 x;
@@ -885,7 +885,7 @@ static void test_fe_is_square_jacobi(int count) {
 #endif
 }
 
-#if BK_CURVE != 256
+#if SATP_CURVE != 256
 static void sc_load(secp256k1_scalar *r, const unsigned char *b) {
     int over;
     secp256k1_scalar_set_bytes(r, b, &over);
@@ -896,9 +896,9 @@ static void sc_load(secp256k1_scalar *r, const unsigned char *b) {
 }
 
 static int sc_is(const secp256k1_scalar *a, const unsigned char *want) {
-    unsigned char got[BK_FE_BYTES];
+    unsigned char got[SATP_FE_BYTES];
     secp256k1_scalar_get_bytes(got, a);
-    return memcmp(got, want, BK_FE_BYTES) == 0;
+    return memcmp(got, want, SATP_FE_BYTES) == 0;
 }
 
 static void test_scalar(void) {
@@ -953,7 +953,7 @@ static void test_scalar(void) {
         uint64_t seed = 0x517cc1b727220a95ULL;
         int j;
         secp256k1_scalar_set_int(&a, 1);
-        for (j = 0; j < BK_SC_BITS; j++) {
+        for (j = 0; j < SATP_SC_BITS; j++) {
             secp256k1_scalar_inverse(&inv_ct, &a);
             secp256k1_scalar_inverse_var(&inv_v, &a);
             CHECK_T(secp256k1_scalar_eq(&inv_ct, &inv_v), "scalar_inv pow2 == var", j);
@@ -970,9 +970,9 @@ static void test_scalar(void) {
             secp256k1_scalar_add(&a, &a, &a);
         }
         for (j = 0; j < 64; j++) {
-            unsigned char buf[BK_FE_BYTES];
+            unsigned char buf[SATP_FE_BYTES];
             int k, over;
-            for (k = 0; k < BK_FE_BYTES; k++) {
+            for (k = 0; k < SATP_FE_BYTES; k++) {
                 seed = seed * 6364136223846793005ULL + 1442695040888963407ULL;
                 buf[k] = (unsigned char)(seed >> 56);
             }
@@ -989,7 +989,7 @@ static void test_scalar(void) {
     /* scalar_cadd_bit across all valid bit positions with flag 0 and 1. */
     {
         unsigned int bit;
-        for (bit = 0; bit < BK_SC_BITS - 1; bit++) {
+        for (bit = 0; bit < SATP_SC_BITS - 1; bit++) {
             secp256k1_scalar s, expect, pow2;
             unsigned int k;
             secp256k1_scalar_set_int(&s, 42);
@@ -1051,7 +1051,7 @@ static void test_group_bytes(void) {
     secp256k1_ge g = secp256k1_ge_const_g;
     secp256k1_ge inf, p, neg_g;
     secp256k1_gej gj = SECP256K1_GEJ_CONST_INFINITY;
-    unsigned char buf[2 * BK_FE_BYTES];
+    unsigned char buf[2 * SATP_FE_BYTES];
     int i;
 
     secp256k1_ge_set_infinity(&inf);
@@ -1090,35 +1090,35 @@ static void test_group_bytes(void) {
         secp256k1_ge_storage s_orig, s_bad;
         secp256k1_ge pt_small, out_pt;
         secp256k1_fe fx;
-        unsigned char raw[2 * BK_FE_BYTES];
+        unsigned char raw[2 * SATP_FE_BYTES];
         int k;
 
         secp256k1_ge_to_bytes(raw, &g);
-        CHECK_T(bk_ge_from_bytes_checked(&out_pt, raw) == 1 && secp256k1_ge_eq_var(&out_pt, &g), "ge_from_bytes_checked G", 0);
+        CHECK_T(satp_ge_from_bytes_checked(&out_pt, raw) == 1 && secp256k1_ge_eq_var(&out_pt, &g), "ge_from_bytes_checked G", 0);
 
         memset(raw, 0xff, sizeof(raw));
-        CHECK_T(bk_ge_from_bytes_checked(&out_pt, raw) == 0, "ge_from_bytes_checked 0xff", 0);
+        CHECK_T(satp_ge_from_bytes_checked(&out_pt, raw) == 0, "ge_from_bytes_checked 0xff", 0);
 
         secp256k1_ge_to_storage(&s_orig, &g);
         s_bad = s_orig;
 #if defined(SECP256K1_WIDEMUL_INT64)
-        s_bad.x.n[BK_FE_WORDS - 1] |= ((uint32_t)1 << (BK_FE_K - 32 * (BK_FE_WORDS - 1)));
+        s_bad.x.n[SATP_FE_WORDS - 1] |= ((uint32_t)1 << (SATP_FE_K - 32 * (SATP_FE_WORDS - 1)));
 #else
-        s_bad.x.n[BK_FE_WORDS - 1] |= ((uint64_t)1 << (BK_FE_K - 64 * (BK_FE_WORDS - 1)));
+        s_bad.x.n[SATP_FE_WORDS - 1] |= ((uint64_t)1 << (SATP_FE_K - 64 * (SATP_FE_WORDS - 1)));
 #endif
         memcpy(raw, &s_bad, sizeof(raw));
-        CHECK_T(bk_ge_from_bytes_checked(&out_pt, raw) == 0, "ge_from_bytes_checked x|2^K", 0);
+        CHECK_T(satp_ge_from_bytes_checked(&out_pt, raw) == 0, "ge_from_bytes_checked x|2^K", 0);
 
         s_bad = s_orig;
 #if defined(SECP256K1_WIDEMUL_INT64)
-        s_bad.y.n[BK_FE_WORDS - 1] |= ((uint32_t)1 << (BK_FE_K - 32 * (BK_FE_WORDS - 1)));
+        s_bad.y.n[SATP_FE_WORDS - 1] |= ((uint32_t)1 << (SATP_FE_K - 32 * (SATP_FE_WORDS - 1)));
 #else
-        s_bad.y.n[BK_FE_WORDS - 1] |= ((uint64_t)1 << (BK_FE_K - 64 * (BK_FE_WORDS - 1)));
+        s_bad.y.n[SATP_FE_WORDS - 1] |= ((uint64_t)1 << (SATP_FE_K - 64 * (SATP_FE_WORDS - 1)));
 #endif
         memcpy(raw, &s_bad, sizeof(raw));
-        CHECK_T(bk_ge_from_bytes_checked(&out_pt, raw) == 0, "ge_from_bytes_checked y|2^K", 0);
+        CHECK_T(satp_ge_from_bytes_checked(&out_pt, raw) == 0, "ge_from_bytes_checked y|2^K", 0);
 
-        /* Find a valid on-curve point with tiny x < BK_FE_C so x + p < 2^K. */
+        /* Find a valid on-curve point with tiny x < SATP_FE_C so x + p < 2^K. */
         for (k = 1; k < 64; k++) {
             secp256k1_fe_set_int_unchecked(&fx, k);
             if (secp256k1_ge_set_xo_var(&pt_small, &fx, 0)) {
@@ -1132,37 +1132,37 @@ static void test_group_bytes(void) {
         /* Construct x + p in storage words: since p = 2^K - C, x + p = (2^K - 1) - (C - 1 - x). */
         s_bad = s_orig;
 #if defined(SECP256K1_WIDEMUL_INT64)
-        for (k = 0; k < BK_FE_WORDS - 1; k++) s_bad.x.n[k] = 0xffffffffUL;
-        s_bad.x.n[BK_FE_WORDS - 1] = ((uint32_t)1 << (BK_FE_K - 32 * (BK_FE_WORDS - 1))) - 1;
-        s_bad.x.n[0] -= (uint32_t)(BK_FE_C - 1 - s_orig.x.n[0]);
+        for (k = 0; k < SATP_FE_WORDS - 1; k++) s_bad.x.n[k] = 0xffffffffUL;
+        s_bad.x.n[SATP_FE_WORDS - 1] = ((uint32_t)1 << (SATP_FE_K - 32 * (SATP_FE_WORDS - 1))) - 1;
+        s_bad.x.n[0] -= (uint32_t)(SATP_FE_C - 1 - s_orig.x.n[0]);
 #else
-        for (k = 0; k < BK_FE_WORDS - 1; k++) s_bad.x.n[k] = UINT64_MAX;
-        s_bad.x.n[BK_FE_WORDS - 1] = ((uint64_t)1 << (BK_FE_K - 64 * (BK_FE_WORDS - 1))) - 1;
-        s_bad.x.n[0] -= (uint64_t)(BK_FE_C - 1 - s_orig.x.n[0]);
+        for (k = 0; k < SATP_FE_WORDS - 1; k++) s_bad.x.n[k] = UINT64_MAX;
+        s_bad.x.n[SATP_FE_WORDS - 1] = ((uint64_t)1 << (SATP_FE_K - 64 * (SATP_FE_WORDS - 1))) - 1;
+        s_bad.x.n[0] -= (uint64_t)(SATP_FE_C - 1 - s_orig.x.n[0]);
 #endif
         memcpy(raw, &s_bad, sizeof(raw));
-        CHECK_T(bk_ge_from_bytes_checked(&out_pt, raw) == 0, "ge_from_bytes_checked x+p alias", 0);
+        CHECK_T(satp_ge_from_bytes_checked(&out_pt, raw) == 0, "ge_from_bytes_checked x+p alias", 0);
 
         /* Also test exact y == p and y == p + 1 (non-canonical y < 2^K). */
         s_bad = s_orig;
 #if defined(SECP256K1_WIDEMUL_INT64)
-        for (k = 0; k < BK_FE_WORDS - 1; k++) s_bad.y.n[k] = 0xffffffffUL;
-        s_bad.y.n[BK_FE_WORDS - 1] = ((uint32_t)1 << (BK_FE_K - 32 * (BK_FE_WORDS - 1))) - 1;
-        s_bad.y.n[0] -= (uint32_t)(BK_FE_C - 1);
+        for (k = 0; k < SATP_FE_WORDS - 1; k++) s_bad.y.n[k] = 0xffffffffUL;
+        s_bad.y.n[SATP_FE_WORDS - 1] = ((uint32_t)1 << (SATP_FE_K - 32 * (SATP_FE_WORDS - 1))) - 1;
+        s_bad.y.n[0] -= (uint32_t)(SATP_FE_C - 1);
 #else
-        for (k = 0; k < BK_FE_WORDS - 1; k++) s_bad.y.n[k] = UINT64_MAX;
-        s_bad.y.n[BK_FE_WORDS - 1] = ((uint64_t)1 << (BK_FE_K - 64 * (BK_FE_WORDS - 1))) - 1;
-        s_bad.y.n[0] -= (uint64_t)(BK_FE_C - 1);
+        for (k = 0; k < SATP_FE_WORDS - 1; k++) s_bad.y.n[k] = UINT64_MAX;
+        s_bad.y.n[SATP_FE_WORDS - 1] = ((uint64_t)1 << (SATP_FE_K - 64 * (SATP_FE_WORDS - 1))) - 1;
+        s_bad.y.n[0] -= (uint64_t)(SATP_FE_C - 1);
 #endif
         memcpy(raw, &s_bad, sizeof(raw));
-        CHECK_T(bk_ge_from_bytes_checked(&out_pt, raw) == 0, "ge_from_bytes_checked y==p", 0);
+        CHECK_T(satp_ge_from_bytes_checked(&out_pt, raw) == 0, "ge_from_bytes_checked y==p", 0);
         s_bad.y.n[0] += 1;
         memcpy(raw, &s_bad, sizeof(raw));
-        CHECK_T(bk_ge_from_bytes_checked(&out_pt, raw) == 0, "ge_from_bytes_checked y==p+1", 0);
+        CHECK_T(satp_ge_from_bytes_checked(&out_pt, raw) == 0, "ge_from_bytes_checked y==p+1", 0);
     }
 
     /* secp256k1_gej_double must accept full group.h bounds: mag(z)=1 (limbs up to 2*M)
-     * and mag(y)=4 (limbs up to 8*M) without violating bk_fe_mul_low preconditions. */
+     * and mag(y)=4 (limbs up to 8*M) without violating satp_fe_mul_low preconditions. */
     {
         secp256k1_gej a, d1, d2;
         secp256k1_ge g1, g2;
@@ -1205,8 +1205,8 @@ static void test_group_bytes(void) {
 #endif
 
 static void random_fe_test(secp256k1_fe *r) {
-    unsigned char b[BK_FE_BYTES];
-    bk_testrand_bytes_test(b, sizeof(b));
+    unsigned char b[SATP_FE_BYTES];
+    satp_testrand_bytes_test(b, sizeof(b));
     secp256k1_fe_set_bytes_mod(r, b);
 }
 
@@ -1225,7 +1225,7 @@ static void test_field_random(int count) {
 
     for (i = 0; i < count; i++) {
         secp256k1_fe a, b, c, lhs, rhs, t1, t2, inv1, inv2, sq, rt;
-        unsigned char ba[BK_FE_BYTES], bb[BK_FE_BYTES];
+        unsigned char ba[SATP_FE_BYTES], bb[SATP_FE_BYTES];
         int cmp_ab, cmp_ba, cmp_aa, mem_cmp, sr;
 
         random_fe_test(&a);
@@ -1240,7 +1240,7 @@ static void test_field_random(int count) {
         cmp_ab = secp256k1_fe_cmp_var(&a, &b);
         cmp_ba = secp256k1_fe_cmp_var(&b, &a);
         cmp_aa = secp256k1_fe_cmp_var(&a, &a);
-        mem_cmp = memcmp(ba, bb, BK_FE_BYTES);
+        mem_cmp = memcmp(ba, bb, SATP_FE_BYTES);
         CHECK_T(cmp_aa == 0, "rand fe cmp self", i);
         CHECK_T(cmp_ab == -cmp_ba, "rand fe cmp antisym", i);
         CHECK_T((cmp_ab < 0) == (mem_cmp < 0) && (cmp_ab > 0) == (mem_cmp > 0), "rand fe cmp bytes", i);
@@ -1313,10 +1313,10 @@ static void test_field_random(int count) {
     }
 }
 
-#if BK_CURVE != 256
+#if SATP_CURVE != 256
 static void random_scalar_test(secp256k1_scalar *r) {
-    unsigned char b[BK_FE_BYTES];
-    bk_testrand_bytes_test(b, sizeof(b));
+    unsigned char b[SATP_FE_BYTES];
+    satp_testrand_bytes_test(b, sizeof(b));
     secp256k1_scalar_set_bytes(r, b, NULL);
 }
 
@@ -1335,7 +1335,7 @@ static void test_scalar_random(int count) {
 
     for (i = 0; i < count; i++) {
         secp256k1_scalar a, b, c, lhs, rhs, t1, t2, inv1, inv2, r1, r2;
-        unsigned char buf[BK_FE_BYTES];
+        unsigned char buf[SATP_FE_BYTES];
         int over = 0;
 
         random_scalar_test(&a);
@@ -1380,15 +1380,15 @@ static void test_scalar_random(int count) {
         /* split_half: lo + hi * 2^SPLIT_G == a. */
         secp256k1_scalar_split_half(&r1, &r2, &a);
         t1 = r2;
-        for (w = 0; w < BK_SC_SPLIT_G; w++) secp256k1_scalar_add(&t1, &t1, &t1);
+        for (w = 0; w < SATP_SC_SPLIT_G; w++) secp256k1_scalar_add(&t1, &t1, &t1);
         secp256k1_scalar_add(&t1, &t1, &r1);
         CHECK_T(secp256k1_scalar_eq(&t1, &a), "rand sc split_half", i);
 
         /* Bit extraction consistency: get_bits_limb32 (within one 32-bit limb) vs get_bits_var. */
         {
-            unsigned int limb = (unsigned int)bk_testrand_int((BK_SC_BITS - 1) / 32);
-            unsigned int cnt = 1U + (unsigned int)bk_testrand_int(15);
-            unsigned int off = limb * 32U + (unsigned int)bk_testrand_int(33U - cnt);
+            unsigned int limb = (unsigned int)satp_testrand_int((SATP_SC_BITS - 1) / 32);
+            unsigned int cnt = 1U + (unsigned int)satp_testrand_int(15);
+            unsigned int off = limb * 32U + (unsigned int)satp_testrand_int(33U - cnt);
             unsigned int b1 = secp256k1_scalar_get_bits_limb32(&a, off, cnt);
             unsigned int b2 = secp256k1_scalar_get_bits_var(&a, off, cnt);
             CHECK_T(b1 == b2, "rand sc get_bits eq", i);
@@ -1398,13 +1398,13 @@ static void test_scalar_random(int count) {
 #endif
 
 int main(int argc, char **argv) {
-    int count = bk_testrand_parse_iters(argc, argv, 64);
-    bk_testrand_init(argc > 2 ? argv[2] : NULL);
+    int count = satp_testrand_parse_iters(argc, argv, 64);
+    satp_testrand_init(argc > 2 ? argv[2] : NULL);
 
     test_field();
     test_fe_is_square_jacobi(count);
     test_field_random(count);
-#if BK_CURVE != 256
+#if SATP_CURVE != 256
     test_scalar();
     test_scalar_random(count);
     test_group_bytes();

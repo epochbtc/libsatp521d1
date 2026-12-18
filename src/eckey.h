@@ -15,9 +15,9 @@
 #include "ecmult_gen.h"
 
 static int secp256k1_eckey_pubkey_parse(secp256k1_ge *elem, const unsigned char *pub, size_t size);
-/** Serialize a group element (not infinity) to compressed format (BK_FE_BYTES bytes: x with y parity in bit 7 of byte 0). */
+/** Serialize a group element (not infinity) to compressed format (SATP_FE_BYTES bytes: x with y parity in bit 7 of byte 0). */
 static void secp256k1_eckey_pubkey_serialize_compressed(secp256k1_ge *elem, unsigned char *pub);
-/** Serialize a group element (not infinity) to uncompressed format (2*BK_FE_BYTES + 1 bytes: 0x04 || x || y). */
+/** Serialize a group element (not infinity) to uncompressed format (2*SATP_FE_BYTES + 1 bytes: 0x04 || x || y). */
 static void secp256k1_eckey_pubkey_serialize_uncompressed(secp256k1_ge *elem, unsigned char *pub);
 
 static int secp256k1_eckey_privkey_tweak_add(secp256k1_scalar *key, const secp256k1_scalar *tweak);

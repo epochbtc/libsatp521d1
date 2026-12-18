@@ -7,21 +7,21 @@
 #include <stdlib.h>
 #include <string.h>
 
-#if BK_CURVE == 521
-#define BK_ARITH_DIFF_OUT_LEN (8 * 66 + 8)
+#if SATP_CURVE == 521
+#define SATP_ARITH_DIFF_OUT_LEN (8 * 66 + 8)
 #else
-#error "fuzz_arith_diff requires BK_CURVE 521"
+#error "fuzz_arith_diff requires SATP_CURVE 521"
 #endif
 
-extern void bk_fuzz_arith_int128(const uint8_t *data, size_t size, uint8_t out[BK_ARITH_DIFF_OUT_LEN]);
-extern void bk_fuzz_arith_int64(const uint8_t *data, size_t size, uint8_t out[BK_ARITH_DIFF_OUT_LEN]);
+extern void satp_fuzz_arith_int128(const uint8_t *data, size_t size, uint8_t out[SATP_ARITH_DIFF_OUT_LEN]);
+extern void satp_fuzz_arith_int64(const uint8_t *data, size_t size, uint8_t out[SATP_ARITH_DIFF_OUT_LEN]);
 
 int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size) {
-    uint8_t out128[BK_ARITH_DIFF_OUT_LEN];
-    uint8_t out64[BK_ARITH_DIFF_OUT_LEN];
+    uint8_t out128[SATP_ARITH_DIFF_OUT_LEN];
+    uint8_t out64[SATP_ARITH_DIFF_OUT_LEN];
 
-    bk_fuzz_arith_int128(data, size, out128);
-    bk_fuzz_arith_int64(data, size, out64);
+    satp_fuzz_arith_int128(data, size, out128);
+    satp_fuzz_arith_int64(data, size, out64);
 
     if (memcmp(out128, out64, sizeof(out128)) != 0) {
         abort();

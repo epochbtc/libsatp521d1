@@ -2,12 +2,12 @@
 /* This file contains satp521d1_pre_g with odd multiples of the base point G and
  * satp521d1_pre_g_split with odd multiples of 2^261*G for accelerating a*P + b*G.
  */
-#define BK_CURVE 521
-#include "bk_curve.h"
+#define SATP_CURVE 521
+#include "curve.h"
 #include "group.h"
 #include "ecmult.h"
 #include "precomputed_ecmult.h"
-#define F(d17,d16,d15,d14,d13,d12,d11,d10,d9,d8,d7,d6,d5,d4,d3,d2,d1,d0) BK_FE_STORAGE_CONST(0x##d17##u,0x##d16##u,0x##d15##u,0x##d14##u,0x##d13##u,0x##d12##u,0x##d11##u,0x##d10##u,0x##d9##u,0x##d8##u,0x##d7##u,0x##d6##u,0x##d5##u,0x##d4##u,0x##d3##u,0x##d2##u,0x##d1##u,0x##d0##u)
+#define F(d17,d16,d15,d14,d13,d12,d11,d10,d9,d8,d7,d6,d5,d4,d3,d2,d1,d0) SATP_FE_STORAGE_CONST(0x##d17##u,0x##d16##u,0x##d15##u,0x##d14##u,0x##d13##u,0x##d12##u,0x##d11##u,0x##d10##u,0x##d9##u,0x##d8##u,0x##d7##u,0x##d6##u,0x##d5##u,0x##d4##u,0x##d3##u,0x##d2##u,0x##d1##u,0x##d0##u)
 #if ECMULT_WINDOW_SIZE > 15
 #    error configuration mismatch, invalid ECMULT_WINDOW_SIZE. Try regenerating src/precomputed_ecmult_satp521d1.c.
 #endif

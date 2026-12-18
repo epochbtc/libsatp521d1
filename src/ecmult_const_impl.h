@@ -31,7 +31,7 @@
 #    define ECMULT_CONST_GROUP_SIZE 5
 #  endif
 #  define ECMULT_CONST_TABLE_SIZE (1L << (ECMULT_CONST_GROUP_SIZE - 1))
-#    define ECMULT_CONST_GROUPS ((BK_SC_BITS + ECMULT_CONST_GROUP_SIZE - 1) / ECMULT_CONST_GROUP_SIZE)
+#    define ECMULT_CONST_GROUPS ((SATP_SC_BITS + ECMULT_CONST_GROUP_SIZE - 1) / ECMULT_CONST_GROUP_SIZE)
 #  define ECMULT_CONST_BITS (ECMULT_CONST_GROUPS * ECMULT_CONST_GROUP_SIZE)
 #endif
 
@@ -64,20 +64,20 @@
 #if defined(EXHAUSTIVE_TEST_ORDER)
 static const secp256k1_scalar secp256k1_ecmult_const_K =
     (((1U << ECMULT_CONST_BITS) - 1U) % EXHAUSTIVE_TEST_ORDER);
-#elif BK_CURVE == 521
+#elif SATP_CURVE == 521
 #  if ECMULT_CONST_BITS == 521
-static const secp256k1_scalar secp256k1_ecmult_const_K = {BK_ECMULT_CONST_K_521};
+static const secp256k1_scalar secp256k1_ecmult_const_K = {SATP_ECMULT_CONST_K_521};
 #  elif ECMULT_CONST_BITS == 522
-static const secp256k1_scalar secp256k1_ecmult_const_K = {BK_ECMULT_CONST_K_522};
+static const secp256k1_scalar secp256k1_ecmult_const_K = {SATP_ECMULT_CONST_K_522};
 #  elif ECMULT_CONST_BITS == 524
-static const secp256k1_scalar secp256k1_ecmult_const_K = {BK_ECMULT_CONST_K_524};
+static const secp256k1_scalar secp256k1_ecmult_const_K = {SATP_ECMULT_CONST_K_524};
 #  elif ECMULT_CONST_BITS == 525
-static const secp256k1_scalar secp256k1_ecmult_const_K = {BK_ECMULT_CONST_K_525};
+static const secp256k1_scalar secp256k1_ecmult_const_K = {SATP_ECMULT_CONST_K_525};
 #  else
 #    error "Unknown ECMULT_CONST_BITS for satp521d1"
 #  endif
 #else
-#  error "ecmult_const_impl.h needs BK_CURVE 521"
+#  error "ecmult_const_impl.h needs SATP_CURVE 521"
 #endif
 
 static void secp256k1_ecmult_const(secp256k1_gej *r, const secp256k1_ge *a, const secp256k1_scalar *q) {

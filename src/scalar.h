@@ -6,17 +6,17 @@
 
 #ifndef SECP256K1_SCALAR_H
 #define SECP256K1_SCALAR_H
-#define BK_SCALAR_H
+#define SATP_SCALAR_H
 
 #include "util.h"
-#include "bk_curve.h"
+#include "curve.h"
 
 #if defined(EXHAUSTIVE_TEST_ORDER)
 #include "scalar_low.h"
 #else
-/* A scalar modulo the group order n, as BK_SC_WORDS little-endian 64-bit words. */
+/* A scalar modulo the group order n, as SATP_SC_WORDS little-endian 64-bit words. */
 typedef struct {
-    uint64_t d[BK_SC_WORDS];
+    uint64_t d[SATP_SC_WORDS];
 } secp256k1_scalar;
 #endif
 
@@ -26,11 +26,11 @@ static void secp256k1_scalar_clear(secp256k1_scalar *r);
 /** Access bits (1 <= count <= 32) from a scalar. All requested bits must belong to the same 32-bit limb. */
 static uint32_t secp256k1_scalar_get_bits_limb32(const secp256k1_scalar *a, unsigned int offset, unsigned int count);
 
-/** Access bits (1 <= count <= 32) from a scalar. offset + count must be <= 64*BK_SC_WORDS. Not constant time in offset and count. */
+/** Access bits (1 <= count <= 32) from a scalar. offset + count must be <= 64*SATP_SC_WORDS. Not constant time in offset and count. */
 static uint32_t secp256k1_scalar_get_bits_var(const secp256k1_scalar *a, unsigned int offset, unsigned int count);
 
 /** Set a scalar from a big endian byte array. The scalar will be reduced modulo group order `n`.
- * In:      bin:        pointer to a BK_FE_BYTES-byte array.
+ * In:      bin:        pointer to a SATP_FE_BYTES-byte array.
  * Out:     r:          scalar to be set.
  *          overflow:   non-zero if the scalar was bigger or equal to `n` before reduction, zero otherwise (can be NULL).
  */
@@ -91,7 +91,7 @@ static int secp256k1_scalar_cond_negate(secp256k1_scalar *a, int flag);
 /** Compare two scalars. */
 static int secp256k1_scalar_eq(const secp256k1_scalar *a, const secp256k1_scalar *b);
 
-/** Find r1 and r2 such that r1+r2*2^BK_SC_SPLIT_G = k. */
+/** Find r1 and r2 such that r1+r2*2^SATP_SC_SPLIT_G = k. */
 static void secp256k1_scalar_split_half(secp256k1_scalar *r1, secp256k1_scalar *r2, const secp256k1_scalar *k);
 
 

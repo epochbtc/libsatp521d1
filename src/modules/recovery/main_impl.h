@@ -5,45 +5,45 @@
  * file COPYING or https://www.opensource.org/licenses/mit-license.php.*
  ***********************************************************************/
 
-#ifndef BK_MODULE_RECOVERY_MAIN_H
-#define BK_MODULE_RECOVERY_MAIN_H
+#ifndef SATP_MODULE_RECOVERY_MAIN_H
+#define SATP_MODULE_RECOVERY_MAIN_H
 
-#if BK_CURVE == 521
+#if SATP_CURVE == 521
 #include "../../../include/satp521d1_recovery.h"
-#define BK_ECDSA_RECOVERABLE_SIGNATURE satp521d1_ecdsa_recoverable_signature
+#define SATP_ECDSA_RECOVERABLE_SIGNATURE satp521d1_ecdsa_recoverable_signature
 #else
-#error "recovery requires BK_CURVE 521"
+#error "recovery requires SATP_CURVE 521"
 #endif
 
 static void secp256k1_ecdsa_recoverable_signature_load(
-    const BK_CONTEXT *ctx,
+    const SATP_CONTEXT *ctx,
     secp256k1_scalar *r,
     secp256k1_scalar *s,
     int *recid,
-    const BK_ECDSA_RECOVERABLE_SIGNATURE *sig
+    const SATP_ECDSA_RECOVERABLE_SIGNATURE *sig
 ) {
-    STATIC_ASSERT(sizeof(sig->data) == 2 * BK_L + 1);
+    STATIC_ASSERT(sizeof(sig->data) == 2 * SATP_L + 1);
     (void)ctx;
     secp256k1_scalar_set_bytes(r, &sig->data[0], NULL);
-    secp256k1_scalar_set_bytes(s, &sig->data[BK_L], NULL);
-    *recid = sig->data[2 * BK_L];
+    secp256k1_scalar_set_bytes(s, &sig->data[SATP_L], NULL);
+    *recid = sig->data[2 * SATP_L];
 }
 
 static void secp256k1_ecdsa_recoverable_signature_save(
-    BK_ECDSA_RECOVERABLE_SIGNATURE *sig,
+    SATP_ECDSA_RECOVERABLE_SIGNATURE *sig,
     const secp256k1_scalar *r,
     const secp256k1_scalar *s,
     int recid
 ) {
-    STATIC_ASSERT(sizeof(sig->data) == 2 * BK_L + 1);
+    STATIC_ASSERT(sizeof(sig->data) == 2 * SATP_L + 1);
     secp256k1_scalar_get_bytes(&sig->data[0], r);
-    secp256k1_scalar_get_bytes(&sig->data[BK_L], s);
-    sig->data[2 * BK_L] = (unsigned char)recid;
+    secp256k1_scalar_get_bytes(&sig->data[SATP_L], s);
+    sig->data[2 * SATP_L] = (unsigned char)recid;
 }
 
-int BK_FN(ecdsa_recoverable_signature_parse_compact)(
-    const BK_CONTEXT *ctx,
-    BK_ECDSA_RECOVERABLE_SIGNATURE *sig,
+int SATP_FN(ecdsa_recoverable_signature_parse_compact)(
+    const SATP_CONTEXT *ctx,
+    SATP_ECDSA_RECOVERABLE_SIGNATURE *sig,
     const unsigned char *input,
     int recid
 ) {
@@ -58,7 +58,7 @@ int BK_FN(ecdsa_recoverable_signature_parse_compact)(
 
     secp256k1_scalar_set_bytes(&r, &input[0], &overflow);
     ret &= !overflow;
-    secp256k1_scalar_set_bytes(&s, &input[BK_L], &overflow);
+    secp256k1_scalar_set_bytes(&s, &input[SATP_L], &overflow);
     ret &= !overflow;
     if (ret) {
         secp256k1_ecdsa_recoverable_signature_save(sig, &r, &s, recid);
@@ -68,11 +68,11 @@ int BK_FN(ecdsa_recoverable_signature_parse_compact)(
     return ret;
 }
 
-int BK_FN(ecdsa_recoverable_signature_serialize_compact)(
-    const BK_CONTEXT *ctx,
+int SATP_FN(ecdsa_recoverable_signature_serialize_compact)(
+    const SATP_CONTEXT *ctx,
     unsigned char *output,
     int *recid,
-    const BK_ECDSA_RECOVERABLE_SIGNATURE *sig
+    const SATP_ECDSA_RECOVERABLE_SIGNATURE *sig
 ) {
     secp256k1_scalar r, s;
 
@@ -83,14 +83,14 @@ int BK_FN(ecdsa_recoverable_signature_serialize_compact)(
 
     secp256k1_ecdsa_recoverable_signature_load(ctx, &r, &s, recid, sig);
     secp256k1_scalar_get_bytes(&output[0], &r);
-    secp256k1_scalar_get_bytes(&output[BK_L], &s);
+    secp256k1_scalar_get_bytes(&output[SATP_L], &s);
     return 1;
 }
 
-int BK_FN(ecdsa_recoverable_signature_convert)(
-    const BK_CONTEXT *ctx,
-    BK_ECDSA_SIGNATURE *sig,
-    const BK_ECDSA_RECOVERABLE_SIGNATURE *sigin
+int SATP_FN(ecdsa_recoverable_signature_convert)(
+    const SATP_CONTEXT *ctx,
+    SATP_ECDSA_SIGNATURE *sig,
+    const SATP_ECDSA_RECOVERABLE_SIGNATURE *sigin
 ) {
     secp256k1_scalar r, s;
     int recid;
@@ -111,7 +111,7 @@ static int secp256k1_ecdsa_sig_recover(
     const secp256k1_scalar *message,
     int recid
 ) {
-    unsigned char brx[BK_L];
+    unsigned char brx[SATP_L];
     secp256k1_fe fx;
     secp256k1_ge x;
     secp256k1_gej xj;
@@ -147,12 +147,12 @@ static int secp256k1_ecdsa_sig_recover(
     return !secp256k1_gej_is_infinity(&qj);
 }
 
-int BK_FN(ecdsa_sign_recoverable)(
-    const BK_CONTEXT *ctx,
-    BK_ECDSA_RECOVERABLE_SIGNATURE *signature,
+int SATP_FN(ecdsa_sign_recoverable)(
+    const SATP_CONTEXT *ctx,
+    SATP_ECDSA_RECOVERABLE_SIGNATURE *signature,
     const unsigned char *msghash,
     const unsigned char *seckey,
-    BK_NONCE_FUNCTION noncefp,
+    SATP_NONCE_FUNCTION noncefp,
     const void *noncedata
 ) {
     secp256k1_scalar r, s;
@@ -169,16 +169,16 @@ int BK_FN(ecdsa_sign_recoverable)(
     return ret;
 }
 
-int BK_FN(ecdsa_recover)(
-    const BK_CONTEXT *ctx,
-    BK_PUBKEY *pubkey,
-    const BK_ECDSA_RECOVERABLE_SIGNATURE *signature,
+int SATP_FN(ecdsa_recover)(
+    const SATP_CONTEXT *ctx,
+    SATP_PUBKEY *pubkey,
+    const SATP_ECDSA_RECOVERABLE_SIGNATURE *signature,
     const unsigned char *msghash
 ) {
     secp256k1_ge q;
     secp256k1_scalar r, s;
     secp256k1_scalar m;
-    unsigned char m_trunc[BK_L];
+    unsigned char m_trunc[SATP_L];
     int recid;
 
     VERIFY_CHECK(ctx != NULL);
@@ -188,7 +188,7 @@ int BK_FN(ecdsa_recover)(
 
     secp256k1_ecdsa_recoverable_signature_load(ctx, &r, &s, &recid, signature);
     ARG_CHECK(recid >= 0 && recid < 4);
-    bk_ecdsa_msg_bits2int(m_trunc, msghash);
+    satp_ecdsa_msg_bits2int(m_trunc, msghash);
     secp256k1_scalar_set_bytes(&m, m_trunc, NULL);
     if (secp256k1_ecdsa_sig_recover(&r, &s, &q, &m, recid)) {
         secp256k1_pubkey_save(pubkey, &q);
@@ -199,4 +199,4 @@ int BK_FN(ecdsa_recover)(
     }
 }
 
-#endif /* BK_MODULE_RECOVERY_MAIN_H */
+#endif /* SATP_MODULE_RECOVERY_MAIN_H */

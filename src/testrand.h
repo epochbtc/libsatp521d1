@@ -7,11 +7,11 @@
 
 /* Self-contained seeded PRNG for bk tests (Xoshiro256++ + SplitMix64 seeding).
  * Mirrors upstream src/testrand_impl.h without requiring secp256k1_context_static,
- * so it can be used from tests.c (including BK_CURVE=256), test_verify.c, and
+ * so it can be used from tests.c (including SATP_CURVE=256), test_verify.c, and
  * tests_exhaustive.c under strict C89, C++, MSVC, and MinGW. */
 
-#ifndef BK_TESTRAND_H
-#define BK_TESTRAND_H
+#ifndef SATP_TESTRAND_H
+#define SATP_TESTRAND_H
 
 #include <stddef.h>
 #include <stdint.h>
@@ -20,16 +20,16 @@
 #include <string.h>
 #include <time.h>
 
-static uint64_t bk_testrand_state[4];
+static uint64_t satp_testrand_state[4];
 
-static uint64_t bk_testrand_splitmix64(uint64_t *x) {
+static uint64_t satp_testrand_splitmix64(uint64_t *x) {
     uint64_t z = (*x += 0x9e3779b97f4a7c15ULL);
     z = (z ^ (z >> 30)) * 0xbf58476d1ce4e5b9ULL;
     z = (z ^ (z >> 27)) * 0x94d049bb133111ebULL;
     return z ^ (z >> 31);
 }
 
-static void bk_testrand_seed(const unsigned char seed16[16]) {
+static void satp_testrand_seed(const unsigned char seed16[16]) {
     uint64_t s0 = 0, s1 = 0;
     int i;
     for (i = 0; i < 8; i++) {
@@ -38,47 +38,47 @@ static void bk_testrand_seed(const unsigned char seed16[16]) {
     }
     s0 ^= 0x626b637572766573ULL; /* "bkcurves" */
     s1 ^= 0x7465737472616e64ULL; /* "testrand" */
-    bk_testrand_state[0] = bk_testrand_splitmix64(&s0);
-    bk_testrand_state[1] = bk_testrand_splitmix64(&s1);
-    bk_testrand_state[2] = bk_testrand_splitmix64(&s0);
-    bk_testrand_state[3] = bk_testrand_splitmix64(&s1);
-    if ((bk_testrand_state[0] | bk_testrand_state[1] |
-         bk_testrand_state[2] | bk_testrand_state[3]) == 0) {
-        bk_testrand_state[0] = 1;
+    satp_testrand_state[0] = satp_testrand_splitmix64(&s0);
+    satp_testrand_state[1] = satp_testrand_splitmix64(&s1);
+    satp_testrand_state[2] = satp_testrand_splitmix64(&s0);
+    satp_testrand_state[3] = satp_testrand_splitmix64(&s1);
+    if ((satp_testrand_state[0] | satp_testrand_state[1] |
+         satp_testrand_state[2] | satp_testrand_state[3]) == 0) {
+        satp_testrand_state[0] = 1;
     }
 }
 
-static uint64_t bk_testrand_rotl(uint64_t x, int k) {
+static uint64_t satp_testrand_rotl(uint64_t x, int k) {
     return (x << k) | (x >> (64 - k));
 }
 
-static uint64_t bk_testrand64(void) {
-    const uint64_t result = bk_testrand_rotl(bk_testrand_state[0] + bk_testrand_state[3], 23) + bk_testrand_state[0];
-    const uint64_t t = bk_testrand_state[1] << 17;
-    bk_testrand_state[2] ^= bk_testrand_state[0];
-    bk_testrand_state[3] ^= bk_testrand_state[1];
-    bk_testrand_state[1] ^= bk_testrand_state[2];
-    bk_testrand_state[0] ^= bk_testrand_state[3];
-    bk_testrand_state[2] ^= t;
-    bk_testrand_state[3] = bk_testrand_rotl(bk_testrand_state[3], 45);
+static uint64_t satp_testrand64(void) {
+    const uint64_t result = satp_testrand_rotl(satp_testrand_state[0] + satp_testrand_state[3], 23) + satp_testrand_state[0];
+    const uint64_t t = satp_testrand_state[1] << 17;
+    satp_testrand_state[2] ^= satp_testrand_state[0];
+    satp_testrand_state[3] ^= satp_testrand_state[1];
+    satp_testrand_state[1] ^= satp_testrand_state[2];
+    satp_testrand_state[0] ^= satp_testrand_state[3];
+    satp_testrand_state[2] ^= t;
+    satp_testrand_state[3] = satp_testrand_rotl(satp_testrand_state[3], 45);
     return result;
 }
 
-static uint64_t bk_testrand_bits(int bits) {
+static uint64_t satp_testrand_bits(int bits) {
     if (bits <= 0) {
         return 0;
     }
     if (bits >= 64) {
-        return bk_testrand64();
+        return satp_testrand64();
     }
-    return bk_testrand64() >> (64 - bits);
+    return satp_testrand64() >> (64 - bits);
 }
 
-static uint32_t bk_testrand32(void) {
-    return (uint32_t)(bk_testrand64() >> 32);
+static uint32_t satp_testrand32(void) {
+    return (uint32_t)(satp_testrand64() >> 32);
 }
 
-static uint32_t bk_testrand_int(uint32_t range) {
+static uint32_t satp_testrand_int(uint32_t range) {
     uint32_t mask = 0;
     uint32_t range_copy;
     if (range <= 1) {
@@ -91,17 +91,17 @@ static uint32_t bk_testrand_int(uint32_t range) {
         range_copy >>= 1;
     }
     for (;;) {
-        uint32_t val = (uint32_t)(bk_testrand64() & mask);
+        uint32_t val = (uint32_t)(satp_testrand64() & mask);
         if (val <= range) {
             return val;
         }
     }
 }
 
-static void bk_testrand_bytes(unsigned char *out, size_t len) {
+static void satp_testrand_bytes(unsigned char *out, size_t len) {
     size_t i = 0;
     while (i < len) {
-        uint64_t v = bk_testrand64();
+        uint64_t v = satp_testrand64();
         size_t j;
         for (j = 0; j < 8 && i < len; j++, i++) {
             out[i] = (unsigned char)(v >> (8 * j));
@@ -111,12 +111,12 @@ static void bk_testrand_bytes(unsigned char *out, size_t len) {
 
 /* Generate pseudorandom bytes with long runs of 0s and 1s (matching upstream
  * testrand_bytes_test) to stress carry propagation and word-aligned zero runs. */
-static void bk_testrand_bytes_test(unsigned char *bytes, size_t len) {
+static void satp_testrand_bytes_test(unsigned char *bytes, size_t len) {
     size_t bits = 0;
     memset(bytes, 0, len);
     while (bits < len * 8) {
-        int now = (int)(1 + (bk_testrand_bits(6) * bk_testrand_bits(5) + 16) / 31);
-        unsigned int val = (unsigned int)bk_testrand_bits(1);
+        int now = (int)(1 + (satp_testrand_bits(6) * satp_testrand_bits(5) + 16) / 31);
+        unsigned int val = (unsigned int)satp_testrand_bits(1);
         while (now > 0 && bits < len * 8) {
             bytes[bits / 8] = (unsigned char)(bytes[bits / 8] | (val << (bits % 8)));
             now--;
@@ -125,18 +125,18 @@ static void bk_testrand_bytes_test(unsigned char *bytes, size_t len) {
     }
 }
 
-static void bk_testrand_flip(unsigned char *b, size_t len) {
-    b[bk_testrand_int((uint32_t)len)] ^= (unsigned char)(1U << bk_testrand_bits(3));
+static void satp_testrand_flip(unsigned char *b, size_t len) {
+    b[satp_testrand_int((uint32_t)len)] ^= (unsigned char)(1U << satp_testrand_bits(3));
 }
 
-static int bk_testrand_hex_nibble(char c) {
+static int satp_testrand_hex_nibble(char c) {
     if (c >= '0' && c <= '9') return c - '0';
     if (c >= 'a' && c <= 'f') return c - 'a' + 10;
     if (c >= 'A' && c <= 'F') return c - 'A' + 10;
     return -1;
 }
 
-static int bk_testrand_parse_iters(int argc, char **argv, int default_count) {
+static int satp_testrand_parse_iters(int argc, char **argv, int default_count) {
     const char *s = NULL;
     char *end = NULL;
     long v;
@@ -165,7 +165,7 @@ static int bk_testrand_parse_iters(int argc, char **argv, int default_count) {
 
 /* Initialize PRNG from an optional even-length hex seed (<= 32 hex chars).
  * NULL or empty string selects a fresh runtime seed. */
-static void bk_testrand_init(const char *hexseed) {
+static void satp_testrand_init(const char *hexseed) {
     unsigned char seed16[16];
     memset(seed16, 0, sizeof(seed16));
     if (hexseed != NULL && hexseed[0] != '\0') {
@@ -176,8 +176,8 @@ static void bk_testrand_init(const char *hexseed) {
             exit(1);
         }
         for (pos = 0; pos < len / 2; pos++) {
-            int hi = bk_testrand_hex_nibble(hexseed[2 * pos]);
-            int lo = bk_testrand_hex_nibble(hexseed[2 * pos + 1]);
+            int hi = satp_testrand_hex_nibble(hexseed[2 * pos]);
+            int lo = satp_testrand_hex_nibble(hexseed[2 * pos + 1]);
             if (hi < 0 || lo < 0) {
                 fprintf(stderr, "invalid hex character in seed: '%s'\n", hexseed);
                 exit(1);
@@ -199,8 +199,8 @@ static void bk_testrand_init(const char *hexseed) {
 #endif
         if (!got) {
             uint64_t t = (uint64_t)time(NULL) * 1337ULL ^ ((uint64_t)clock() << 16);
-            uint64_t a = bk_testrand_splitmix64(&t);
-            uint64_t b = bk_testrand_splitmix64(&t);
+            uint64_t a = satp_testrand_splitmix64(&t);
+            uint64_t b = satp_testrand_splitmix64(&t);
             int i;
             for (i = 0; i < 8; i++) {
                 seed16[i] = (unsigned char)(a >> (8 * i));
@@ -214,7 +214,7 @@ static void bk_testrand_init(const char *hexseed) {
            seed16[8], seed16[9], seed16[10], seed16[11],
            seed16[12], seed16[13], seed16[14], seed16[15]);
     fflush(stdout);
-    bk_testrand_seed(seed16);
+    satp_testrand_seed(seed16);
 }
 
-#endif /* BK_TESTRAND_H */
+#endif /* SATP_TESTRAND_H */

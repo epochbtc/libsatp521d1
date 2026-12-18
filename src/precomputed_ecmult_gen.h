@@ -11,20 +11,20 @@
 extern "C" {
 #endif
 
-#include "bk_curve.h"
+#include "curve.h"
 #include "group.h"
 #include "ecmult_gen.h"
 #include "util_local_visibility.h"
 
 #if defined(EXHAUSTIVE_TEST_ORDER)
-static secp256k1_ge_storage bk_ecmult_gen_prec_table[COMB_BLOCKS][COMB_POINTS];
+static secp256k1_ge_storage satp_ecmult_gen_prec_table[COMB_BLOCKS][COMB_POINTS];
 #else
-#  if BK_CURVE == 521
-#    define bk_ecmult_gen_prec_table satp521d1_ecmult_gen_prec_table
+#  if SATP_CURVE == 521
+#    define satp_ecmult_gen_prec_table satp521d1_ecmult_gen_prec_table
 #  else
-#    error "precomputed_ecmult_gen.h needs BK_CURVE 521"
+#    error "precomputed_ecmult_gen.h needs SATP_CURVE 521"
 #  endif
-SECP256K1_LOCAL_VAR const secp256k1_ge_storage bk_ecmult_gen_prec_table[COMB_BLOCKS][COMB_POINTS];
+SECP256K1_LOCAL_VAR const secp256k1_ge_storage satp_ecmult_gen_prec_table[COMB_BLOCKS][COMB_POINTS];
 #endif /* defined(EXHAUSTIVE_TEST_ORDER) */
 
 #ifdef __cplusplus

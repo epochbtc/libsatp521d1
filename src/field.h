@@ -6,10 +6,10 @@
 
 #ifndef SECP256K1_FIELD_H
 #define SECP256K1_FIELD_H
-#define BK_FIELD_H
+#define SATP_FIELD_H
 
 #include "util.h"
-#include "bk_curve.h"
+#include "curve.h"
 
 /* This file defines the generic interface for working with secp256k1_fe
  * objects, which represent field elements (integers modulo the curve's p,
@@ -47,23 +47,23 @@
 #error "Please select wide multiplication implementation"
 #endif
 /* Constants as radix-2^R limbs. */
-#define BK_FE_GX_INIT BK_GX_LIMBS
-#define BK_FE_GY_INIT BK_GY_LIMBS
+#define SATP_FE_GX_INIT SATP_GX_LIMBS
+#define SATP_FE_GY_INIT SATP_GY_LIMBS
 
 #ifdef VERIFY
 /* Constants are given normalized, with magnitude 1 (or 0 for zero). */
-#define BK_FE_VERIFY_CONST , 1, 1
-#define BK_FE_VERIFY_CONST_ZERO , 0, 1
+#define SATP_FE_VERIFY_CONST , 1, 1
+#define SATP_FE_VERIFY_CONST_ZERO , 0, 1
 #else
-#define BK_FE_VERIFY_CONST
-#define BK_FE_VERIFY_CONST_ZERO
+#define SATP_FE_VERIFY_CONST
+#define SATP_FE_VERIFY_CONST_ZERO
 #endif
 
 /** Initializer for a secp256k1_fe from a braced list of normalized limbs. */
-#define BK_FE_CONST(limbs) {limbs BK_FE_VERIFY_CONST}
-#define BK_FE_CONST_ZERO {{0} BK_FE_VERIFY_CONST_ZERO}
+#define SATP_FE_CONST(limbs) {limbs SATP_FE_VERIFY_CONST}
+#define SATP_FE_CONST_ZERO {{0} SATP_FE_VERIFY_CONST_ZERO}
 
-static const secp256k1_fe secp256k1_fe_one = BK_FE_CONST({1});
+static const secp256k1_fe secp256k1_fe_one = SATP_FE_CONST({1});
 
 #ifndef VERIFY
 /* In non-VERIFY mode, we #define the fe operations to be identical to their
@@ -180,24 +180,24 @@ static int secp256k1_fe_equal(const secp256k1_fe *a, const secp256k1_fe *b);
  */
 static int secp256k1_fe_cmp_var(const secp256k1_fe *a, const secp256k1_fe *b);
 
-/** Set a field element equal to the element represented by a provided BK_FE_BYTES-byte
+/** Set a field element equal to the element represented by a provided SATP_FE_BYTES-byte
  * big endian value interpreted modulo p.
  *
- * On input, r does not need to be initialized. a must be a pointer to an initialized BK_FE_BYTES-byte array.
+ * On input, r does not need to be initialized. a must be a pointer to an initialized SATP_FE_BYTES-byte array.
  * On output, r = a (mod p). It will have magnitude 1, and not be normalized.
  */
 static void secp256k1_fe_set_bytes_mod(secp256k1_fe *r, const unsigned char *a);
 
-/** Set a field element equal to a provided BK_FE_BYTES-byte big endian value, checking for overflow.
+/** Set a field element equal to a provided SATP_FE_BYTES-byte big endian value, checking for overflow.
  *
- * On input, r does not need to be initialized. a must be a pointer to an initialized BK_FE_BYTES-byte array.
+ * On input, r does not need to be initialized. a must be a pointer to an initialized SATP_FE_BYTES-byte array.
  * On output, r = a if (a < p), it will be normalized with magnitude 1, and 1 is returned.
  * If a >= p, 0 is returned, and r will be made invalid (and must not be used without overwriting).
  */
 static int secp256k1_fe_set_bytes_limit(secp256k1_fe *r, const unsigned char *a);
 
-/** Convert a field element to a BK_FE_BYTES-byte big endian byte array.
- * On input, a must be a valid normalized field element, and r a pointer to a BK_FE_BYTES-byte array.
+/** Convert a field element to a SATP_FE_BYTES-byte big endian byte array.
+ * On input, a must be a valid normalized field element, and r a pointer to a SATP_FE_BYTES-byte array.
  * On output, r = a (mod p).
  */
 static void secp256k1_fe_get_bytes(unsigned char *r, const secp256k1_fe *a);
@@ -386,19 +386,19 @@ static void secp256k1_fe_verify_magnitude(const secp256k1_fe *a, int m);
  *  limbs <= 15*M+256 (top <= 15*TOPM+256), or regime 2 in field_impl.h.
  *  Falls back to secp256k1_fe_mul on layouts/backends without a specialized
  *  implementation. r must not alias b. */
-static void bk_fe_mul_low(secp256k1_fe *r, const secp256k1_fe *a, const secp256k1_fe * SECP256K1_RESTRICT b);
+static void satp_fe_mul_low(secp256k1_fe *r, const secp256k1_fe *a, const secp256k1_fe * SECP256K1_RESTRICT b);
 
 /** Fast squaring when a has limbs <= 3*M+256 (top <= 4*TOPM). Falls back to
  *  secp256k1_fe_sqr on layouts/backends without a specialized implementation. */
-static void bk_fe_sqr_low(secp256k1_fe *r, const secp256k1_fe *a);
+static void satp_fe_sqr_low(secp256k1_fe *r, const secp256k1_fe *a);
 
 /** Repeated squaring r = r^(2^n) (n >= 1) for low-magnitude inputs (same limb
- *  bounds as bk_fe_sqr_low). */
-static void bk_fe_sqr_n(secp256k1_fe *r, int n);
+ *  bounds as satp_fe_sqr_low). */
+static void satp_fe_sqr_n(secp256k1_fe *r, int n);
 
 /** Checked conversion from untrusted secp256k1_fe_storage. Returns 1 and sets
- *  normalized r iff all padding bits above BK_FE_K are zero and the decoded
+ *  normalized r iff all padding bits above SATP_FE_K are zero and the decoded
  *  integer is strictly less than p; returns 0 otherwise without aborting. */
-static int bk_fe_from_storage_checked(secp256k1_fe *r, const secp256k1_fe_storage *a);
+static int satp_fe_from_storage_checked(secp256k1_fe *r, const secp256k1_fe_storage *a);
 
 #endif /* SECP256K1_FIELD_H */
