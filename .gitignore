@@ -1,14 +1,16 @@
-# Build output (bk/Makefile builds into bk/build by default; B=... picks another)
-/bk/build*/
-/bk/bt-*/
+# Build output (the Makefile builds into build/ by default; B=... picks another)
+/build*/
+/bt-*/
+/build.log
+/build-error.log
 *.o
 *.a
 *.so
 *.exe
 *.dSYM/
 
-# Benchmark results written by bk/bench.sh
-bench-results-*.txt
+# Benchmark results written by bench.sh
+/bench-results-*.txt
 
 ### Python
 __pycache__/
