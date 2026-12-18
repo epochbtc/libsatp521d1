@@ -26,7 +26,9 @@ quadratic twist also has prime order. `b = 167884` is the smallest positive
 (`x = 4`) and even `y`. It has no efficient endomorphism.
 
 The full specification, with constants, encodings, hash tags and the
-signature schemes, is in [doc/satp521d1.md](doc/satp521d1.md).
+signature schemes, is in [doc/satp521d1.md](doc/satp521d1.md). A comparison
+with NIST P-521 for Bitcoin usage is in
+[doc/comparison-p521.md](doc/comparison-p521.md).
 
 ### Prior art
 
