@@ -50,12 +50,12 @@ python3 tools/check_headers.py --check-exports nm build-hdr/libsatp521d1.a
 
 ALL_MODS="-DENABLE_MODULE_ECDH -DENABLE_MODULE_RECOVERY -DENABLE_MODULE_EXTRAKEYS -DENABLE_MODULE_SCHNORRSIG -DENABLE_MODULE_MUSIG -DENABLE_MODULE_SILENTPAYMENTS"
 gcc -std=c89 -pedantic -Wall -Wextra -Werror $ALL_MODS -DTEST_LINK_SECP256K1 -DSATP521D1_STATIC \
-    -I../include -Iinclude src/test_link.c build-hdr/libsatp521d1.a \
+    -I../secp256k1/include -Iinclude src/test_link.c build-hdr/libsatp521d1.a \
     build-hdr/secp256k1.o build-hdr/precomputed_ecmult.o build-hdr/precomputed_ecmult_gen.o \
     -o build-hdr/test_link_c89
 ./build-hdr/test_link_c89
 g++ -Wall -Wextra -Werror $ALL_MODS -DTEST_LINK_SECP256K1 -DSATP521D1_STATIC \
-    -I../include -Iinclude -x c++ src/test_link.c -x none build-hdr/libsatp521d1.a \
+    -I../secp256k1/include -Iinclude -x c++ src/test_link.c -x none build-hdr/libsatp521d1.a \
     build-hdr/secp256k1.o build-hdr/precomputed_ecmult.o build-hdr/precomputed_ecmult_gen.o \
     -o build-hdr/test_link_cpp
 ./build-hdr/test_link_cpp

@@ -15,10 +15,10 @@
 #include <stdlib.h>
 #include <string.h>
 
-#include "../../include/secp256k1.h"
-#include "../../include/secp256k1_ecdh.h"
-#include "../../include/secp256k1_extrakeys.h"
-#include "../../include/secp256k1_schnorrsig.h"
+#include "secp256k1.h"
+#include "secp256k1_ecdh.h"
+#include "secp256k1_extrakeys.h"
+#include "secp256k1_schnorrsig.h"
 #include "../include/satp521d1.h"
 #include "../include/satp521d1_ecdh.h"
 #include "../include/satp521d1_extrakeys.h"
