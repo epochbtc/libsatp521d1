@@ -102,7 +102,7 @@ of a 521-bit value is at most `0x01`.
 
 ## 3. Hashes
 
-satp521d1 uses SHA-512 wherever bk383 and bk511 use SHA-256.
+satp521d1 uses SHA-512 wherever libsecp256k1 (and libbkcurves' curves) use SHA-256.
 
 - **Tagged hash**: `TaggedSHA512(tag, m) = SHA512(SHA512(tag) || SHA512(tag) || m)`.
   The two tag hashes fill one 128-byte block, so a tag's midstate can be
