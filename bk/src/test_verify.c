@@ -2391,7 +2391,7 @@ static void test_schnorrsig_api(void) {
         CHECK_T(td_sign[1].msglen == 32, "td_sign[1] has 32-byte msg", 0);
     }
 
-    /* Official bip-bk-schnorr signing vectors from bk/vectors/test-vectors.csv:
+    /* bip-bk-schnorr signing vectors from bk/vectors/satp521d1-schnorr.csv:
      * byte-for-byte match for pubkey, sign32, sign_custom (including empty/1B/100B
      * messages and NULL aux_rand == all-zero aux_rand). */
     for (i = 0; i < TD_SIGN_COUNT; i++) {

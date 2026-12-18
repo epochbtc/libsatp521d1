@@ -203,7 +203,7 @@ compute `e`, and accept if `sG - eP` is not infinity and encodes to the same
 ## 7. Test vectors
 
 - `vectors/satp521d1-schnorr.csv`: 33 bip-bk-schnorr cases (signatures and
-  rejections), in the column layout of `vectors/test-vectors.csv`.
+  rejections), in the column layout of the `bip-bk-schnorr` test vectors.
 - `vectors/satp521d1-ecdsa.csv`: 12 RFC 6979 signatures (compact, DER and
   recovery id) and 7 rejections.
 

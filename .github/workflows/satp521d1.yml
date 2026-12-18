@@ -33,6 +33,11 @@ jobs:
       - name: Exhaustive tests on the order-7 and order-13 groups
         working-directory: bk
         run: make CC=${{ matrix.cc }} CFLAGS="-O2 -DVERIFY -Werror ${{ matrix.flags }}" EX_ORDERS="7 13" check-exhaustive-orders
+      - name: Core-only build (no modules) and link test
+        working-directory: bk
+        run: |
+          make -j"$(nproc)" B=build-core MODULES="" CC=${{ matrix.cc }} CFLAGS="-O2 -Werror ${{ matrix.flags }}" build-core/libsatp521d1.a build-core/test_link
+          ./build-core/test_link
 
   exhaustive-199:
     name: satp521d1 exhaustive test, order 199

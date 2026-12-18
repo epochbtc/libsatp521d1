@@ -60,6 +60,10 @@ g++ -Wall -Wextra -Werror $ALL_MODS -DTEST_LINK_SECP256K1 -DSATP521D1_STATIC \
     -o build-hdr/test_link_cpp
 ./build-hdr/test_link_cpp
 
+# Core-only (MODULES="") archive + link check.
+make B=build-core MODULES="" CFLAGS="-O2" build-core/libsatp521d1.a build-core/test_link
+./build-core/test_link
+
 # Benchmarks build.
 make B=build-bench CFLAGS="-O2" build-bench/verify_bench build-bench/fe_bench build-bench/ops_bench
 
