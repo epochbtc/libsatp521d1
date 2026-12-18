@@ -1,16 +1,11 @@
-# bk: the satp521d1 library
+# Developing libsatp521d1
 
-This directory holds libsatp521d1: libsecp256k1's API for the curve
-satp521d1 (`y^2 = x^3 - 3x + 167884` over `2^521 - 1`, `L = 66` bytes,
-SHA-512), specified in [doc/satp521d1.md](doc/satp521d1.md). The rest of the
-repository is upstream libsecp256k1 (base commit `813a75e`, unmodified; see
-[UPSTREAM.md](UPSTREAM.md)), which the build uses for hashing and utilities
-and for comparison.
-
-The code is derived from libbkcurves by reardencode, which adapted
-libsecp256k1 to his curves bk383 and bk511 in this directory; those curves
-were removed here, and the directory keeps its name. See
-[../doc/PROVENANCE.md](../doc/PROVENANCE.md).
+libsatp521d1 is libsecp256k1's API for the curve satp521d1
+(`y^2 = x^3 - 3x + 167884` over `2^521 - 1`, `L = 66` bytes, SHA-512),
+specified in [satp521d1.md](satp521d1.md). `secp256k1/` holds the upstream
+libsecp256k1 files the build uses (base commit `813a75e`, unmodified; see
+[UPSTREAM.md](UPSTREAM.md)) for hashing and utilities and for comparison.
+Where the code comes from is in [PROVENANCE.md](PROVENANCE.md).
 
 > **Research code.** Not audited. Do not use it with real keys, real funds,
 > or in consensus code.
@@ -34,8 +29,8 @@ aggregation and tweaking, or Silent Payments label scanning.
 | `include/satp521d1_recovery.h` | Recoverable ECDSA signatures (`ENABLE_MODULE_RECOVERY`) |
 | `include/satp521d1_extrakeys.h` | Full `(x, y)` keypairs & tweaking (`ENABLE_MODULE_EXTRAKEYS`) |
 | `include/satp521d1_schnorrsig.h` | `bip-bk-schnorr` signing & verification (`ENABLE_MODULE_SCHNORRSIG`) |
-| `include/satp521d1_musig.h` | MuSig2 multi-signatures over full `(x, y)` keys (`ENABLE_MODULE_MUSIG`, see [doc/musig.md](doc/musig.md)) |
-| `include/satp521d1_silentpayments.h` | BIP 352-style Silent Payments over full `(x, y)` keys (`ENABLE_MODULE_SILENTPAYMENTS`, see [doc/silentpayments.md](doc/silentpayments.md)) |
+| `include/satp521d1_musig.h` | MuSig2 multi-signatures over full `(x, y)` keys (`ENABLE_MODULE_MUSIG`, see [musig.md](musig.md)) |
+| `include/satp521d1_silentpayments.h` | BIP 352-style Silent Payments over full `(x, y)` keys (`ENABLE_MODULE_SILENTPAYMENTS`, see [silentpayments.md](silentpayments.md)) |
 
 There is no ElligatorSwift module: the map in this tree needs `a = 0`. To
 benchmark, see [BENCHMARKING.md](BENCHMARKING.md).
@@ -45,7 +40,7 @@ benchmark, see [BENCHMARKING.md](BENCHMARKING.md).
 | Path | What |
 |------|------|
 | `src/satp521d1.c`, `src/precomputed_ecmult*_satp521d1.c` | The library translation unit and its precomputed generator and comb tables (hidden visibility via `SECP256K1_LOCAL_VAR`, all internal functions static) |
-| `src/satp521d1_impl.h`, `src/eckey_impl.h`, `src/ecdsa_impl.h`, `src/hash512*.h`, `src/scratch*.h` | Core library, key serialization, ECDSA, SHA-512 / HMAC-SHA512 / RFC 6979, and scratch allocator |
+| `src/satp521d1_impl.h`, `src/curve.h`, `src/eckey_impl.h`, `src/ecdsa_impl.h`, `src/hash512*.h`, `src/scratch*.h` | Core library, curve selection, key serialization, ECDSA, SHA-512 / HMAC-SHA512 / RFC 6979, and scratch allocator |
 | `src/modules/{ecdh,recovery,extrakeys,schnorrsig,musig,silentpayments}/` | Optional modules matching upstream `libsecp256k1` |
 | `src/field_nxr*.h` | Generic 64-bit radix-2^R field with N limbs: 9x58 for satp521d1, and 5x52 for checking against secp256k1 |
 | `src/field_nxr32*.h` | Portable 32-bit (`SECP256K1_WIDEMUL_INT64`) field fallback: 21x25 for satp521d1, 10x26 for secp256k1 |
@@ -57,12 +52,10 @@ benchmark, see [BENCHMARKING.md](BENCHMARKING.md).
 | `fuzz/` | Standalone & libFuzzer differential fuzz harnesses |
 | `tools/reference.py`, `vectors/` | Python reference and the test vectors it generates |
 | `tools/diff_satp521d1.{c,py}` | Differential test of the library against the reference |
-| `UPSTREAM.md` | Upstream base commit (`813a75e`) and per-file git blob ledger (`tools/check_upstream_sync.py`) |
-| `doc/` | The curve specification and module notes |
-| `perf/` | Benchmarks |
-
-The code paths for curves with a GLV endomorphism (`SATP_HAS_GLV`) and `a = 0`
-are kept from libbkcurves but are not compiled for satp521d1.
+| `secp256k1/` | The vendored upstream libsecp256k1 files, unmodified |
+| `doc/` | The curve specification, module notes, provenance, upstream ledger (`UPSTREAM.md`, checked by `tools/check_upstream_sync.py`) and benchmarking notes |
+| `perf/`, `bench.sh` | Benchmarks |
+| `ci/check_repro.sh` | Reproducibility, symbol and link checks |
 
 ## Security, packaging, and footprint notes
 

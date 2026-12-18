@@ -2122,7 +2122,7 @@ static int test_schnorr_nonce_32tail(
     return 1;
 }
 
-/* Distinct function pointer forwarding to the public bk*_nonce_function_bkschnorr
+/* Distinct function pointer forwarding to the public satp521d1_nonce_function_bkschnorr
  * so sign_internal exercises the external noncefp path rather than its fast check. */
 static int test_schnorr_nonce_forward(
     unsigned char *nonce, const unsigned char *msg, size_t msglen,
@@ -2246,7 +2246,7 @@ static void test_schnorrsig_api(void) {
     CHECK_T(SATP_FN(schnorrsig_sign_custom)(ctx, sig, td_sign_msgs + td_sign[1].msgoff, 32, &kp, &ep) == 1, "noncefp overflow ok", 0);
     CHECK_T(SATP_FN(schnorrsig_verify)(ctx, sig, td_sign_msgs + td_sign[1].msgoff, 32, &pk) == 1, "noncefp overflow verify", 0);
 
-    /* Public bk*_nonce_function_bkschnorr forwarded via distinct pointer matches internal path. */
+    /* Public satp521d1_nonce_function_bkschnorr forwarded via distinct pointer matches internal path. */
     ep.noncefp = test_schnorr_nonce_forward;
     ep.ndata = (void *)td_sign[1].aux;
     CHECK_T(SATP_FN(schnorrsig_sign_custom)(ctx, sig, td_sign_msgs + td_sign[1].msgoff, 32, &kp, &ep) == 1, "noncefp forward ok", 0);

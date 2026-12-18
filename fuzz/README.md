@@ -1,4 +1,4 @@
-# `fuzz` — Differential libFuzzer Harnesses for satp521d1
+# `fuzz/` — Differential libFuzzer Harnesses for satp521d1
 
 Coverage-guided `libFuzzer` / OSS-Fuzz harnesses exercising the public
 parsers, protocols, and differential invariants of `satp521d1`.
@@ -19,7 +19,7 @@ parsers, protocols, and differential invariants of `satp521d1`.
 ### Standalone smoke-fuzz (any C compiler, GCC or Clang)
 
 ```sh
-make -C bk check-fuzz
+make check-fuzz
 ```
 
 Each harness is linked with `fuzz_standalone_main.c` and executed across
@@ -29,7 +29,7 @@ against explicit corpus files passed on the command line.
 ### Coverage-guided `libFuzzer` + ASan + UBSan (Clang)
 
 ```sh
-make -C bk fuzz-libfuzzer CC=clang
+make fuzz-libfuzzer CC=clang
 ./build/fuzz-lf/fuzz_schnorr_diff -max_total_time=60
 ```
 

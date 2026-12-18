@@ -3,7 +3,7 @@
  * file COPYING or https://www.opensource.org/licenses/mit-license.php.*
  ***********************************************************************/
 
-/* Times key decoding and Schnorr verification for one bk curve
+/* Times key decoding and Schnorr verification for satp521d1
  * (-DSATP_CURVE=383|511|521) on the signatures from tools/gen_sigdata.py.
  * Links against the curve's object; uses only the public API. */
 
