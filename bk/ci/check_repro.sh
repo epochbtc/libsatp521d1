@@ -1,5 +1,5 @@
 #!/bin/sh
-# Verifies bk383/bk511 precomputed table & generator reproducibility, C89/C++
+# Verifies bk383/bk511/satp521d1 precomputed table & generator reproducibility, C89/C++
 # public header co-inclusion against upstream libsecp256k1, static archive
 # symbol hygiene, and 3x Valgrind constant-time checks (int128, int128_struct,
 # int64) when valgrind is installed.
@@ -40,20 +40,27 @@ fi
 python3 tools/gen_testdata.py
 python3 tools/gen_sigdata.py
 python3 tools/gen_moduledata.py
+python3 tools/gen_satp521d1_vectors.py
 python3 tools/check_headers.py
-git diff --exit-code src/
-dirty="$(git status --porcelain src/)"
+git diff --exit-code src/ vectors/
+dirty="$(git status --porcelain src/ vectors/)"
 if [ -n "$dirty" ]; then
-    printf 'Unexpected dirty/untracked files under bk/src/:\n%s\n' "$dirty" >&2
+    printf 'Unexpected dirty/untracked files under bk/src/ or bk/vectors/:\n%s\n' "$dirty" >&2
     exit 1
 fi
 
 # 2. Static archive symbol hygiene, exported-API completeness, and C89/C++
 #    3-library co-inclusion / full-module link tests with libsecp256k1.
 make B=build-hdr CFLAGS="-O2" \
-    build-hdr/libbk383.a build-hdr/libbk511.a \
+    build-hdr/libbk383.a build-hdr/libbk511.a build-hdr/libsatp521d1.a \
     build-hdr/secp256k1.o build-hdr/precomputed_ecmult.o build-hdr/precomputed_ecmult_gen.o
 
+NM521="$(nm -g --defined-only build-hdr/libsatp521d1.a)"
+BAD521="$(printf '%s\n' "$NM521" | awk '$2 ~ /^[A-Z]$/ { print $3 }' | grep -v '^satp521d1_' || true)"
+if [ -n "$BAD521" ]; then
+    echo "Unexpected libsatp521d1.a symbols: $BAD521" >&2
+    exit 1
+fi
 NM383="$(nm -g --defined-only build-hdr/libbk383.a)"
 NM511="$(nm -g --defined-only build-hdr/libbk511.a)"
 BAD383="$(printf '%s\n' "$NM383" | awk '$2 ~ /^[A-Z]$/ { print $3 }' | grep -v '^bk383_' || true)"
@@ -66,27 +73,27 @@ if [ -n "$BAD511" ]; then
     echo "Unexpected libbk511.a symbols: $BAD511" >&2
     exit 1
 fi
-python3 tools/check_headers.py --check-exports nm build-hdr/libbk383.a build-hdr/libbk511.a
+python3 tools/check_headers.py --check-exports nm build-hdr/libbk383.a build-hdr/libbk511.a build-hdr/libsatp521d1.a
 
 ALL_MODS="-DENABLE_MODULE_ECDH -DENABLE_MODULE_RECOVERY -DENABLE_MODULE_EXTRAKEYS -DENABLE_MODULE_SCHNORRSIG -DENABLE_MODULE_MUSIG -DENABLE_MODULE_ELLSWIFT -DENABLE_MODULE_SILENTPAYMENTS"
-gcc -std=c89 -pedantic -Wall -Wextra -Werror $ALL_MODS -DTEST_LINK_SECP256K1 -DBK383_STATIC -DBK511_STATIC \
+gcc -std=c89 -pedantic -Wall -Wextra -Werror $ALL_MODS -DTEST_LINK_SECP256K1 -DBK383_STATIC -DBK511_STATIC -DSATP521D1_STATIC \
     -I../include -Iinclude src/test_link.c \
-    build-hdr/libbk383.a build-hdr/libbk511.a \
+    build-hdr/libbk383.a build-hdr/libbk511.a build-hdr/libsatp521d1.a \
     build-hdr/secp256k1.o build-hdr/precomputed_ecmult.o build-hdr/precomputed_ecmult_gen.o \
     -o build-hdr/test_link_3lib_c89
 ./build-hdr/test_link_3lib_c89
 
-g++ -Wall -Wextra -Werror $ALL_MODS -DTEST_LINK_SECP256K1 -DBK383_STATIC -DBK511_STATIC \
+g++ -Wall -Wextra -Werror $ALL_MODS -DTEST_LINK_SECP256K1 -DBK383_STATIC -DBK511_STATIC -DSATP521D1_STATIC \
     -I../include -Iinclude -x c++ src/test_link.c -x none \
-    build-hdr/libbk383.a build-hdr/libbk511.a \
+    build-hdr/libbk383.a build-hdr/libbk511.a build-hdr/libsatp521d1.a \
     build-hdr/secp256k1.o build-hdr/precomputed_ecmult.o build-hdr/precomputed_ecmult_gen.o \
     -o build-hdr/test_link_3lib_cpp
 ./build-hdr/test_link_3lib_cpp
 
 # Core-only (BK_MODULES="") archive + link check and benchmark compile-only check.
-make B=build-core BK_MODULES="" CFLAGS="-O2" build-core/libbk383.a build-core/libbk511.a build-core/test_link
+make B=build-core BK_MODULES="" CFLAGS="-O2" build-core/libbk383.a build-core/libbk511.a build-core/libsatp521d1.a build-core/test_link
 ./build-core/test_link
-make B=build-bench CFLAGS="-O2" build-bench/verify_bench build-bench/fe_bench
+make B=build-bench CFLAGS="-O2" build-bench/verify_bench build-bench/fe_bench build-bench/ops_bench
 
 cat > build-hdr/coinclusion.c << 'EOF'
 #include "secp256k1.h"
@@ -116,19 +123,27 @@ cat > build-hdr/coinclusion.c << 'EOF'
 #include "bk511_musig.h"
 #include "bk511_ellswift.h"
 #include "bk511_silentpayments.h"
+#include "satp521d1.h"
+#include "satp521d1_preallocated.h"
+#include "satp521d1_ecdh.h"
+#include "satp521d1_recovery.h"
+#include "satp521d1_extrakeys.h"
+#include "satp521d1_schnorrsig.h"
+#include "satp521d1_musig.h"
+#include "satp521d1_silentpayments.h"
 int main(void) {
-    return !(secp256k1_selftest(), bk383_selftest(), bk511_selftest(), 1);
+    return !(secp256k1_selftest(), bk383_selftest(), bk511_selftest(), satp521d1_selftest(), 1);
 }
 EOF
 
 gcc -std=c89 -pedantic -Wall -Wextra -Werror -I../include -Iinclude \
-    build-hdr/coinclusion.c build-hdr/libbk383.a build-hdr/libbk511.a \
+    build-hdr/coinclusion.c build-hdr/libbk383.a build-hdr/libbk511.a build-hdr/libsatp521d1.a \
     build-hdr/secp256k1.o build-hdr/precomputed_ecmult.o build-hdr/precomputed_ecmult_gen.o \
     -o build-hdr/coinclusion_c89
 ./build-hdr/coinclusion_c89
 
 g++ -Wall -Wextra -Werror -I../include -Iinclude -x c++ \
-    build-hdr/coinclusion.c -x none build-hdr/libbk383.a build-hdr/libbk511.a \
+    build-hdr/coinclusion.c -x none build-hdr/libbk383.a build-hdr/libbk511.a build-hdr/libsatp521d1.a \
     build-hdr/secp256k1.o build-hdr/precomputed_ecmult.o build-hdr/precomputed_ecmult_gen.o \
     -o build-hdr/coinclusion_cpp
 ./build-hdr/coinclusion_cpp

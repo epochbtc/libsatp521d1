@@ -1,14 +1,9 @@
 name: CI
+# Upstream's matrix. It needs libbkcurves' self-provisioned GCP runners and
+# their secrets, so in libsatp521d1 it runs only when started by hand;
+# satp521d1.yml is the CI that runs on every push, on GitHub-hosted runners.
 on:
   workflow_dispatch:
-  pull_request:
-  push:
-    branches:
-      - master
-  schedule:
-    # Run on the default branch every Monday morning.
-    # This also warms the Docker caches after key rotation.
-    - cron: '22 2 * * 1'
 
 permissions:
   contents: read
