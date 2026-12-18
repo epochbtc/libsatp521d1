@@ -4,12 +4,15 @@ libsatp521d1 has three layers. Each keeps the MIT license of the one before
 it ([COPYING](../COPYING)).
 
 1. **libsecp256k1** by the Bitcoin Core developers
-   (<https://github.com/bitcoin-core/secp256k1>). Everything outside `bk/`
-   is upstream libsecp256k1 at commit `813a75e` (v0.8.0 plus 144 commits),
-   unmodified under `src/` and `include/`; its own README is in the upstream
-   repository. `bk/UPSTREAM.md` lists which upstream files the code under
-   `bk/` reuses or was adapted from, with their git blob hashes, and
-   `bk/tools/check_upstream_sync.py` checks that ledger.
+   (<https://github.com/bitcoin-core/secp256k1>), at commit `813a75e`
+   (v0.8.0 plus 144 commits). `secp256k1/` keeps, unmodified, only the
+   upstream files the library uses (hashing, utilities, int128) and those
+   the comparison builds against upstream need, with upstream's `COPYING`;
+   the rest of upstream's tree (build system, tests, examples, tools,
+   documentation, CI) was removed, and its own README is in the upstream
+   repository. `bk/UPSTREAM.md` lists the vendored files and the upstream
+   files the library code was adapted from, with their git blob hashes, and
+   `bk/tools/check_upstream_sync.py` checks the vendored ones.
 
 2. **libbkcurves** by reardencode
    (<https://github.com/rbitcoin-org/libbkcurves>). It added the `bk/`

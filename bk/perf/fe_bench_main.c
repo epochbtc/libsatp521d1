@@ -1,6 +1,6 @@
 #include "bench_timer.h"
 #include <stdio.h>
-#include "../../src/util.h"
+#include "util.h"
 
 void bench_fe_upstream(struct fe_bench_result *out, int iters);
 void bench_fe_g256(struct fe_bench_result *out, int iters);

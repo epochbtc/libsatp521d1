@@ -9,20 +9,23 @@
 #
 # Override CC, CFLAGS or ECMULT_WINDOW_SIZE on the command line, for example
 #   make bench CC=clang CFLAGS="-O3 -march=native"
-# The same CC and CFLAGS build upstream libsecp256k1 (../src) for comparison.
+# The same CC and CFLAGS build the vendored upstream libsecp256k1 ($(SECP)) for
+# comparison.
 
 CC ?= cc
 AR ?= ar
 CFLAGS ?= -O2
 ECMULT_WINDOW_SIZE ?= 15
 B = build
+# Vendored upstream libsecp256k1 (pruned; see UPSTREAM.md).
+SECP = ../secp256k1
 
 WARN = -std=c89 -pedantic -Wall -Wextra -Wno-long-long -Wno-unused-function
 # ElligatorSwift is not available: the map in this tree needs a = 0.
 MODULES ?= -DENABLE_MODULE_ECDH -DENABLE_MODULE_RECOVERY -DENABLE_MODULE_EXTRAKEYS -DENABLE_MODULE_SCHNORRSIG -DENABLE_MODULE_MUSIG -DENABLE_MODULE_SILENTPAYMENTS
 DEFS = -DECMULT_WINDOW_SIZE=$(ECMULT_WINDOW_SIZE) $(MODULES)
-BKINC = -Isrc -I../src
-SECPFLAGS = -DENABLE_MODULE_EXTRAKEYS -DENABLE_MODULE_SCHNORRSIG -I../include -I../src
+BKINC = -Isrc -I$(SECP)/src
+SECPFLAGS = -DENABLE_MODULE_EXTRAKEYS -DENABLE_MODULE_SCHNORRSIG -I$(SECP)/include -I$(SECP)/src
 
 # On x86-64, upstream libsecp256k1 is built with its x86-64 assembly, as its
 # own configure does by default. ARCH=portable or forced widemul disables it.
@@ -33,8 +36,8 @@ SECPFLAGS += -DUSE_ASM_X86_64
 endif
 endif
 
-BK_DEPS = src/*.h src/curves/*.h src/testdata/*.h src/modules/*/*.h include/*.h ../src/*.h
-SECP_DEPS = ../include/*.h ../src/*.h ../src/modules/*/*.h
+BK_DEPS = src/*.h src/curves/*.h src/testdata/*.h src/modules/*/*.h include/*.h $(SECP)/src/*.h
+SECP_DEPS = $(SECP)/include/*.h $(SECP)/src/*.h $(SECP)/src/modules/*/*.h
 # test_field_256 runs the generic field and scalar code at secp256k1's
 # parameters, as a cross-check against upstream's own implementation.
 TESTS = $(B)/test_field_521 $(B)/test_field_256 \
@@ -85,12 +88,12 @@ precompute-ecmult: $(B)/precompute_ecmult_521
 precompute-ecmult-gen: $(B)/precompute_ecmult_gen_521
 	./$(B)/precompute_ecmult_gen_521
 
-$(B)/secp256k1.o: ../src/secp256k1.c $(SECP_DEPS) $(B)/.flags
-	$(CC) $(CFLAGS) $(CPPFLAGS) $(WARN) $(SECPFLAGS) -DECMULT_WINDOW_SIZE=15 -c ../src/secp256k1.c -o $@
-$(B)/precomputed_ecmult.o: ../src/precomputed_ecmult.c $(SECP_DEPS) $(B)/.flags
-	$(CC) $(CFLAGS) $(CPPFLAGS) $(WARN) $(SECPFLAGS) -DECMULT_WINDOW_SIZE=15 -c ../src/precomputed_ecmult.c -o $@
-$(B)/precomputed_ecmult_gen.o: ../src/precomputed_ecmult_gen.c $(SECP_DEPS) $(B)/.flags
-	$(CC) $(CFLAGS) $(CPPFLAGS) $(WARN) $(SECPFLAGS) -c ../src/precomputed_ecmult_gen.c -o $@
+$(B)/secp256k1.o: $(SECP)/src/secp256k1.c $(SECP_DEPS) $(B)/.flags
+	$(CC) $(CFLAGS) $(CPPFLAGS) $(WARN) $(SECPFLAGS) -DECMULT_WINDOW_SIZE=15 -c $(SECP)/src/secp256k1.c -o $@
+$(B)/precomputed_ecmult.o: $(SECP)/src/precomputed_ecmult.c $(SECP_DEPS) $(B)/.flags
+	$(CC) $(CFLAGS) $(CPPFLAGS) $(WARN) $(SECPFLAGS) -DECMULT_WINDOW_SIZE=15 -c $(SECP)/src/precomputed_ecmult.c -o $@
+$(B)/precomputed_ecmult_gen.o: $(SECP)/src/precomputed_ecmult_gen.c $(SECP_DEPS) $(B)/.flags
+	$(CC) $(CFLAGS) $(CPPFLAGS) $(WARN) $(SECPFLAGS) -c $(SECP)/src/precomputed_ecmult_gen.c -o $@
 SECP_OBJS = $(B)/secp256k1.o $(B)/precomputed_ecmult.o $(B)/precomputed_ecmult_gen.o
 
 # ---- Tests -----------------------------------------------------------------
@@ -162,12 +165,12 @@ fuzz-libfuzzer: $(B)/.dir
 DIFF_N ?= 1000
 PYTHON ?= python3
 $(B)/diff_satp521d1: tools/diff_satp521d1.c include/satp521d1*.h $(B)/libsatp521d1.a $(B)/.flags
-	$(CC) $(CFLAGS) $(CPPFLAGS) $(WARN) -Iinclude -I../include tools/diff_satp521d1.c $(B)/libsatp521d1.a -o $@
+	$(CC) $(CFLAGS) $(CPPFLAGS) $(WARN) -Iinclude -I$(SECP)/include tools/diff_satp521d1.c $(B)/libsatp521d1.a -o $@
 diff-satp521d1: $(B)/diff_satp521d1
 	$(PYTHON) tools/diff_satp521d1.py $(B)/diff_satp521d1 -n $(DIFF_N)
 
-$(B)/test_link: src/test_link.c include/*.h ../include/secp256k1.h $(B)/libsatp521d1.a $(B)/.flags
-	$(CC) $(CFLAGS) $(CPPFLAGS) $(WARN) $(MODULES) -DSATP521D1_STATIC -Iinclude -I../include src/test_link.c $(B)/libsatp521d1.a -o $@
+$(B)/test_link: src/test_link.c include/*.h $(SECP)/include/secp256k1.h $(B)/libsatp521d1.a $(B)/.flags
+	$(CC) $(CFLAGS) $(CPPFLAGS) $(WARN) $(MODULES) -DSATP521D1_STATIC -Iinclude -I$(SECP)/include src/test_link.c $(B)/libsatp521d1.a -o $@
 
 check: $(TESTS)
 	@for t in $(TESTS); do ./$$t || exit 1; done
@@ -183,7 +186,7 @@ check-ctime: $(B)/ctime_tests_521
 # ---- Benchmarks --------------------------------------------------------------
 
 $(B)/vbsecp.o: perf/verify_bench_secp.c perf/bench_timer.h $(SECP_DEPS) $(B)/.flags
-	$(CC) $(CFLAGS) $(CPPFLAGS) -I../include -c perf/verify_bench_secp.c -o $@
+	$(CC) $(CFLAGS) $(CPPFLAGS) -I$(SECP)/include -c perf/verify_bench_secp.c -o $@
 $(B)/vb521.o: perf/verify_bench_one.c perf/bench_timer.h $(BK_DEPS) $(B)/.flags
 	$(CC) $(CFLAGS) $(CPPFLAGS) -DBK_CURVE=521 -c perf/verify_bench_one.c -o $@
 VB_OBJS = $(B)/vb521.o $(B)/vbsecp.o $(B)/satp521d1.o $(SATP_PRE_OBJS)
@@ -191,21 +194,21 @@ $(B)/verify_bench: perf/verify_bench_main.c $(VB_OBJS) $(SECP_OBJS) $(B)/.flags
 	$(CC) $(CFLAGS) $(CPPFLAGS) perf/verify_bench_main.c $(VB_OBJS) $(SECP_OBJS) -o $@
 
 $(B)/fe_u.o: perf/fe_bench_one.c perf/bench_timer.h $(SECP_DEPS) $(B)/.flags
-	$(CC) $(CFLAGS) $(CPPFLAGS) -Wno-unused-function -DBENCH_UPSTREAM -DBENCH_TAG=upstream -c perf/fe_bench_one.c -o $@
+	$(CC) $(CFLAGS) $(CPPFLAGS) -Wno-unused-function -DBENCH_UPSTREAM -DBENCH_TAG=upstream -I$(SECP)/src -c perf/fe_bench_one.c -o $@
 $(B)/fe_256.o: perf/fe_bench_one.c perf/bench_timer.h $(BK_DEPS) $(B)/.flags
 	$(CC) $(CFLAGS) $(CPPFLAGS) -Wno-unused-function -DBK_CURVE=256 -DBENCH_TAG=g256 $(BKINC) -c perf/fe_bench_one.c -o $@
 $(B)/fe_521.o: perf/fe_bench_one.c perf/bench_timer.h $(BK_DEPS) $(B)/.flags
 	$(CC) $(CFLAGS) $(CPPFLAGS) -Wno-unused-function -DBK_CURVE=521 -DBENCH_TAG=g521 $(BKINC) -c perf/fe_bench_one.c -o $@
 FE_OBJS = $(B)/fe_u.o $(B)/fe_256.o $(B)/fe_521.o
 $(B)/fe_bench: perf/fe_bench_main.c $(FE_OBJS) $(B)/.flags
-	$(CC) $(CFLAGS) $(CPPFLAGS) perf/fe_bench_main.c $(FE_OBJS) -o $@
+	$(CC) $(CFLAGS) $(CPPFLAGS) -I$(SECP)/src perf/fe_bench_main.c $(FE_OBJS) -o $@
 
 # Operations bench: needs upstream's ECDH module, so it gets its own object.
-$(B)/secp256k1_ops.o: ../src/secp256k1.c $(SECP_DEPS) $(B)/.flags
-	$(CC) $(CFLAGS) $(CPPFLAGS) $(WARN) $(SECPFLAGS) -DENABLE_MODULE_ECDH -DECMULT_WINDOW_SIZE=15 -c ../src/secp256k1.c -o $@
+$(B)/secp256k1_ops.o: $(SECP)/src/secp256k1.c $(SECP_DEPS) $(B)/.flags
+	$(CC) $(CFLAGS) $(CPPFLAGS) $(WARN) $(SECPFLAGS) -DENABLE_MODULE_ECDH -DECMULT_WINDOW_SIZE=15 -c $(SECP)/src/secp256k1.c -o $@
 OPS_OBJS = $(B)/secp256k1_ops.o $(B)/precomputed_ecmult.o $(B)/precomputed_ecmult_gen.o $(B)/satp521d1.o $(SATP_PRE_OBJS)
 $(B)/ops_bench: perf/ops_bench.c perf/bench_timer.h $(OPS_OBJS) $(B)/.flags
-	$(CC) $(CFLAGS) $(CPPFLAGS) perf/ops_bench.c $(OPS_OBJS) -o $@
+	$(CC) $(CFLAGS) $(CPPFLAGS) -I$(SECP)/include perf/ops_bench.c $(OPS_OBJS) -o $@
 
 bench: check $(B)/verify_bench $(B)/fe_bench $(B)/ops_bench
 	./$(B)/verify_bench

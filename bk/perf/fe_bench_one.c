@@ -4,14 +4,14 @@
  ***********************************************************************/
 
 /* Field micro-benchmark for one implementation. Compiled once per variant:
- *   -DBENCH_UPSTREAM          upstream libsecp256k1 field_5x52 (../../src)
+ *   -DBENCH_UPSTREAM          upstream libsecp256k1 field_5x52 (secp256k1/src)
  *   -DBK_CURVE=256|521        the generic field at that curve's layout
  * and exports bench_fe_<BENCH_TAG>(). */
 
 #include "bench_timer.h"
 #ifdef BENCH_UPSTREAM
-#include "../../src/int128_impl.h"
-#include "../../src/field_impl.h"
+#include "int128_impl.h"
+#include "field_impl.h"
 #define FE_BYTES 32
 #define FE_SET(r, b) secp256k1_fe_set_b32_limit(r, b)
 #else
