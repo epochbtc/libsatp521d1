@@ -26,7 +26,7 @@ quadratic twist also has prime order. `b = 167884` is the smallest positive
 (`x = 4`) and even `y`. It has no efficient endomorphism.
 
 The full specification, with constants, encodings, hash tags and the
-signature schemes, is in [bk/doc/satp521d1.md](bk/doc/satp521d1.md).
+signature schemes, is in [doc/satp521d1.md](doc/satp521d1.md).
 
 ### Prior art
 
@@ -68,11 +68,10 @@ SHA-512 outputs.
 
 ## Building and testing
 
-Everything is under `bk/`. A C89 compiler and GNU make are enough; Python 3
+A C89 compiler and GNU make are enough; Python 3
 is needed only to regenerate files and for the differential test.
 
 ```sh
-cd bk
 make -j4 check                  # all tests, plus a cross-check of the generic field code at secp256k1's size
 make check-exhaustive-orders    # whole-group tests on small subgroups (orders 7, 13, 199)
 make check-fuzz                 # standalone fuzz targets
@@ -81,8 +80,8 @@ make diff-satp521d1 DIFF_N=2000 # compare with the Python reference, tools/refer
 make bench                      # benchmarks
 ```
 
-`make` builds `bk/build/libsatp521d1.a`. Link it with the headers in
-`bk/include/satp521d1*.h`. All symbols carry the `satp521d1_` prefix, so the
+`make` builds `build/libsatp521d1.a`. Link it with the headers in
+`include/satp521d1*.h`. All symbols carry the `satp521d1_` prefix, so the
 library links next to libsecp256k1.
 
 ```c
@@ -97,13 +96,13 @@ satp521d1_keypair_create(ctx, &kp, seckey);
 satp521d1_schnorrsig_sign32(ctx, sig, msg32, &kp, aux32);
 ```
 
-Test vectors are in `bk/vectors/satp521d1-schnorr.csv` and
-`bk/vectors/satp521d1-ecdsa.csv`. They are generated from
-`bk/tools/reference.py` and compiled into the C tests.
+Test vectors are in `vectors/satp521d1-schnorr.csv` and
+`vectors/satp521d1-ecdsa.csv`. They are generated from
+`tools/reference.py` and compiled into the C tests.
 
 ## Performance
 
-`make bench` (in `bk/`) prints these. One run on an x86-64 machine, gcc -O2,
+`make bench` prints these. One run on an x86-64 machine, gcc -O2,
 microseconds per operation from `ops_bench`, the best of 7 rounds:
 
 | | secp256k1 | satp521d1 | satp521d1 / secp256k1 |

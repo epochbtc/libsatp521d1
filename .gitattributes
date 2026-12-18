@@ -1,4 +1,4 @@
 secp256k1/src/precomputed_ecmult.c linguist-generated
 secp256k1/src/precomputed_ecmult_gen.c linguist-generated
-bk/src/precomputed_ecmult_satp521d1.c linguist-generated
-bk/src/precomputed_ecmult_gen_satp521d1.c linguist-generated
+src/precomputed_ecmult_satp521d1.c linguist-generated
+src/precomputed_ecmult_gen_satp521d1.c linguist-generated
