@@ -56,6 +56,19 @@ typedef struct {
     (d12) | (((uint64_t)(d13)) << 32), \
     (d14) | (((uint64_t)(d15)) << 32) \
 }}
+#elif BK_FE_WORDS == 9
+/* 2^521 - 1: 18 32-bit halves; d17 holds no bits of a value below p. */
+#define BK_FE_STORAGE_CONST(d17, d16, d15, d14, d13, d12, d11, d10, d9, d8, d7, d6, d5, d4, d3, d2, d1, d0) {{ \
+    (d0) | (((uint64_t)(d1)) << 32), \
+    (d2) | (((uint64_t)(d3)) << 32), \
+    (d4) | (((uint64_t)(d5)) << 32), \
+    (d6) | (((uint64_t)(d7)) << 32), \
+    (d8) | (((uint64_t)(d9)) << 32), \
+    (d10) | (((uint64_t)(d11)) << 32), \
+    (d12) | (((uint64_t)(d13)) << 32), \
+    (d14) | (((uint64_t)(d15)) << 32), \
+    (d16) | (((uint64_t)(d17)) << 32) \
+}}
 #else
 #error "Unsupported BK_FE_WORDS"
 #endif

@@ -3,7 +3,7 @@
  * file COPYING or https://www.opensource.org/licenses/mit-license.php.*
  ***********************************************************************/
 
-/* Unit tests for one curve, selected with -DBK_CURVE=383|511|256. Expected
+/* Unit tests for one curve, selected with -DBK_CURVE=383|511|521|256. Expected
  * values come from bk/tools/gen_testdata.py (Python integers). */
 
 #include <stdio.h>
@@ -24,9 +24,17 @@
 #elif BK_CURVE == 511
 #include "testdata/bk511.h"
 #define CURVE_NAME "bk511"
+#elif BK_CURVE == 521
+#include "testdata/satp521d1.h"
+#define CURVE_NAME "satp521d1"
 #else
 #include "testdata/secp256k1.h"
 #define CURVE_NAME "secp256k1 (generic field)"
+#endif
+
+#ifndef BK_SPARE_BITS
+/* secp256k1 has no spare bits; clearing the top bit keeps test values below p. */
+#define BK_SPARE_BITS 1
 #endif
 
 static int failures = 0;
@@ -440,10 +448,10 @@ static void test_field(void) {
         {
             unsigned char pat[BK_FE_BYTES];
             memset(pat, 0x55, BK_FE_BYTES);
-            pat[0] &= 0x7f;
+            pat[0] &= (unsigned char)(0xff >> BK_SPARE_BITS);
             load(&cur, pat);
             memset(pat, 0xAA, BK_FE_BYTES);
-            pat[0] &= 0x3f;
+            pat[0] &= (unsigned char)(0x7f >> BK_SPARE_BITS);
             load(&prev, pat);
             for (j = 0; j < 64; j++) {
                 secp256k1_fe next;
@@ -485,7 +493,7 @@ static void test_field(void) {
                     seed = seed * 6364136223846793005ULL + 1442695040888963407ULL;
                     buf[k] = (unsigned char)(seed >> 56);
                 }
-                buf[0] &= 0x3f;
+                buf[0] &= (unsigned char)(0x7f >> BK_SPARE_BITS);
                 load(&a, buf);
                 secp256k1_fe_inv(&inv_ct, &a);
                 secp256k1_fe_inv_var(&inv_v, &a);
@@ -799,10 +807,10 @@ static void test_fe_is_square_jacobi(int count) {
         unsigned char pat[BK_FE_BYTES];
         secp256k1_fe cur, prev, next;
         memset(pat, 0x55, BK_FE_BYTES);
-        pat[0] &= 0x7f;
+        pat[0] &= (unsigned char)(0xff >> BK_SPARE_BITS);
         load(&cur, pat);
         memset(pat, 0xAA, BK_FE_BYTES);
-        pat[0] &= 0x3f;
+        pat[0] &= (unsigned char)(0x7f >> BK_SPARE_BITS);
         load(&prev, pat);
         for (i = 0; i < 16; i++) {
             check_is_square_all(&cur, "jacobi is_square(fib)", i);
@@ -918,9 +926,11 @@ static void test_scalar(void) {
         r = a;
         secp256k1_scalar_cond_negate(&r, 1);
         CHECK_T(sc_is(&r, td_sc_neg[i]), "scalar cond_negate", i);
+#if defined(BK_HAS_GLV)
         secp256k1_scalar_split_lambda(&r, &r2, &a);
         CHECK_T(sc_is(&r, td_sc_split1[i]), "split_lambda r1", i);
         CHECK_T(sc_is(&r2, td_sc_split2[i]), "split_lambda r2", i);
+#endif
         secp256k1_scalar_split_half(&r, &r2, &a);
         CHECK_T(sc_is(&r, td_sc_half_lo[i]), "split_half lo", i);
         CHECK_T(sc_is(&r2, td_sc_half_hi[i]), "split_half hi", i);
@@ -1176,6 +1186,10 @@ static void test_group_bytes(void) {
          * Y = 8*p - (G.y * Z^3) -> rescale so (X, Y, Z) represents -G (so 2*(-G) == -(2*G)),
          * or negate twice to represent +G with mag(y) == 4 and limbs ~ 8*M. */
         secp256k1_fe_get_bounds(&z_hi, 1);
+        if (secp256k1_fe_normalizes_to_zero_var(&z_hi)) {
+            /* p = 2^521 - 1: all-maximal limbs are 2p. Use 2p - 1 (still mag 1). */
+            z_hi.n[0] -= 1;
+        }
         secp256k1_fe_sqr(&a.x, &z_hi);           /* Z^2 */
         secp256k1_fe_mul(&y_hi, &a.x, &z_hi);    /* Z^3 */
         secp256k1_fe_mul(&a.x, &a.x, &g.x);      /* G.x * Z^2 (mag 1) */
@@ -1188,6 +1202,15 @@ static void test_group_bytes(void) {
         secp256k1_gej_double(&d2, &a);
         secp256k1_ge_set_gej_var(&g2, &d2);
         CHECK_T(secp256k1_ge_eq_var(&g1, &g2), "gej_double high-limb z(mag1) y(mag4)", 0);
+        /* In place (r == a): the a = -3 doubling reads Z1 for L. */
+        secp256k1_gej_double(&a, &a);
+        secp256k1_ge_set_gej_var(&g2, &a);
+        CHECK_T(secp256k1_ge_eq_var(&g1, &g2), "gej_double in place", 0);
+        secp256k1_gej_double_var(&a, &a, NULL);
+        secp256k1_gej_double_var(&d2, &d1, NULL);
+        secp256k1_ge_set_gej_var(&g1, &d2);
+        secp256k1_ge_set_gej_var(&g2, &a);
+        CHECK_T(secp256k1_ge_eq_var(&g1, &g2), "gej_double_var in place", 0);
     }
 }
 #endif
@@ -1315,13 +1338,22 @@ static void random_scalar_nonzero(secp256k1_scalar *r) {
 }
 
 static void test_scalar_random(int count) {
+#if defined(BK_HAS_GLV)
     static const uint64_t lam_w[BK_SC_WORDS] = BK_SC_LAMBDA;
-    secp256k1_scalar lam, one;
-    int i, w;
+    secp256k1_scalar lam;
+    int w;
+#endif
+    secp256k1_scalar one;
+    int i;
+#if !defined(BK_HAS_GLV)
+    int w;
+#endif
 
+#if defined(BK_HAS_GLV)
     for (w = 0; w < BK_SC_WORDS; w++) {
         lam.d[w] = lam_w[w];
     }
+#endif
     secp256k1_scalar_set_int(&one, 1);
 
     for (i = 0; i < count; i++) {
@@ -1368,11 +1400,20 @@ static void test_scalar_random(int count) {
         secp256k1_scalar_mul(&t1, &a, &inv1);
         CHECK_T(secp256k1_scalar_eq(&t1, &one), "rand sc a*inv==1", i);
 
+#if defined(BK_HAS_GLV)
         /* 2D GLV split: r1 + r2*lambda == a (mod n). */
         secp256k1_scalar_split_lambda(&r1, &r2, &a);
         secp256k1_scalar_mul(&t1, &r2, &lam);
         secp256k1_scalar_add(&t1, &t1, &r1);
         CHECK_T(secp256k1_scalar_eq(&t1, &a), "rand sc split_lambda", i);
+#else
+        /* split_half: lo + hi * 2^SPLIT_G == a. */
+        secp256k1_scalar_split_half(&r1, &r2, &a);
+        t1 = r2;
+        for (w = 0; w < BK_SC_SPLIT_G; w++) secp256k1_scalar_add(&t1, &t1, &t1);
+        secp256k1_scalar_add(&t1, &t1, &r1);
+        CHECK_T(secp256k1_scalar_eq(&t1, &a), "rand sc split_half", i);
+#endif
 
         /* Bit extraction consistency: get_bits_limb32 (within one 32-bit limb) vs get_bits_var. */
         {

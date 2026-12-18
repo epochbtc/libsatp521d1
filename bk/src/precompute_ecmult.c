@@ -106,7 +106,8 @@ int main(void) {
     int window_g = (ECMULT_WINDOW_SIZE < 15) ? 15 : ECMULT_WINDOW_SIZE;
     const char outfile[] = BK_OUTFILE;
     FILE *fp;
-    int n32 = BK_FE_BYTES / 4;
+    /* Tables are written as 32-bit halves of the 64-bit storage words. */
+    int n32 = 2 * ((BK_FE_K + 63) / 64);
     int k;
 
     fp = fopen(outfile, "w");

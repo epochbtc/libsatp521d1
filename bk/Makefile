@@ -34,8 +34,8 @@ endif
 
 BK_DEPS = src/*.h src/curves/*.h src/testdata/*.h src/modules/*/*.h include/*.h ../src/*.h
 SECP_DEPS = ../include/*.h ../src/*.h ../src/modules/*/*.h
-TESTS = $(B)/test_field_383 $(B)/test_field_511 $(B)/test_field_256 \
-        $(B)/test_field_383_verify $(B)/test_field_511_verify $(B)/test_field_256_verify \
+TESTS = $(B)/test_field_383 $(B)/test_field_511 $(B)/test_field_521 $(B)/test_field_256 \
+        $(B)/test_field_383_verify $(B)/test_field_511_verify $(B)/test_field_521_verify $(B)/test_field_256_verify \
         $(B)/test_verify_383 $(B)/test_verify_511 \
         $(B)/test_verify_383_verify $(B)/test_verify_511_verify \
         $(B)/test_exhaustive_383 $(B)/test_exhaustive_511 \
@@ -115,6 +115,10 @@ $(B)/test_field_383: src/tests.c $(BK_DEPS) $(B)/.flags
 	$(CC) $(CFLAGS) $(CPPFLAGS) $(WARN) -DBK_CURVE=383 $(BKINC) src/tests.c -o $@
 $(B)/test_field_511: src/tests.c $(BK_DEPS) $(B)/.flags
 	$(CC) $(CFLAGS) $(CPPFLAGS) $(WARN) -DBK_CURVE=511 $(BKINC) src/tests.c -o $@
+$(B)/test_field_521: src/tests.c $(BK_DEPS) $(B)/.flags
+	$(CC) $(CFLAGS) $(CPPFLAGS) $(WARN) -DBK_CURVE=521 $(BKINC) src/tests.c -o $@
+$(B)/test_field_521_verify: src/tests.c $(BK_DEPS) $(B)/.flags
+	$(CC) $(CFLAGS) $(CPPFLAGS) $(WARN) -DVERIFY -DBK_CURVE=521 $(BKINC) src/tests.c -o $@
 $(B)/test_field_256: src/tests.c $(BK_DEPS) $(B)/.flags
 	$(CC) $(CFLAGS) $(CPPFLAGS) $(WARN) -DBK_CURVE=256 $(BKINC) src/tests.c -o $@
 $(B)/test_field_383_verify: src/tests.c $(BK_DEPS) $(B)/.flags

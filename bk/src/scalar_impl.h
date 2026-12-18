@@ -194,17 +194,28 @@ SECP256K1_INLINE static uint32_t secp256k1_scalar_get_bits_var(const secp256k1_s
     }
 }
 
-/* Reduce a 2*WORDS-word value below 2^(2*BITS) = 2^(128*WORDS - 2) modulo n,
- * in constant time. Each round replaces hi*2^BITS + lo by lo + hi*NC. NC is
- * below 2^(BITS/2 + 2) for both curves, so three rounds leave a value below 2n
- * (tests.c covers the maximum product (n-1)^2), and one conditional subtraction
- * finishes. */
+/* Reduce a 2*WORDS-word value below 2^(2*BITS) modulo n, in constant time.
+ * Each round replaces hi*2^BITS + lo by lo + hi*NC. NC is below 2^(BITS/2 + 2)
+ * for every curve (2^193 bk383, 2^256 bk511, 2^260 satp521d1), so:
+ *   round 0: w < 2^(2*BITS), hi < 2^BITS,     v < 2^BITS + 2^(BITS + BITS/2 + 2);
+ *   round 1: hi < 2^(BITS/2 + 3),             v < 2^(BITS + 1) + ...;
+ *   round 2: hi <= 1 (at most 2 words),       v < 2^BITS + NC < 2n,
+ * (tests.c covers the maximum product (n-1)^2), and one conditional
+ * subtraction finishes. */
 static void secp256k1_scalar_reduce_wide(secp256k1_scalar *r, const uint64_t *w) {
     uint64_t v[2 * BK_SC_WORDS], hi[BK_SC_WORDS + 1];
     int round, i, j, hilen;
-    STATIC_ASSERT(BK_SC_BITS == 64 * BK_SC_WORDS - 1);
-    STATIC_ASSERT(BK_SC_BYTES == 8 * BK_SC_WORDS);
-    VERIFY_CHECK((w[2 * BK_SC_WORDS - 1] >> 62) == 0);
+    STATIC_ASSERT(64 * (BK_SC_WORDS - 1) < BK_SC_BITS && BK_SC_BITS < 64 * BK_SC_WORDS);
+    STATIC_ASSERT(BK_SC_BYTES == (BK_SC_BITS + 7) / 8);
+    STATIC_ASSERT(BK_SC_NC_WORDS + 1 <= BK_SC_WORDS);
+#ifdef VERIFY
+    /* w < 2^(2*BITS). */
+    for (i = (2 * BK_SC_BITS) >> 6; i < 2 * BK_SC_WORDS; i++) {
+        uint64_t above = w[i];
+        if (i == ((2 * BK_SC_BITS) >> 6) && ((2 * BK_SC_BITS) & 63) != 0) above >>= (2 * BK_SC_BITS) & 63;
+        VERIFY_CHECK(above == 0);
+    }
+#endif
     for (i = 0; i < 2 * BK_SC_WORDS; i++) v[i] = w[i];
     /* Round 0: hi has at most BK_SC_WORDS words (w < 2^(2*BITS) => w >> BITS < 2^BITS).
      * Round 1: hi has at most BK_SC_NC_WORDS + 1 words.
@@ -246,8 +257,10 @@ static void secp256k1_scalar_reduce_wide(secp256k1_scalar *r, const uint64_t *w)
 }
 
 static void secp256k1_scalar_set_bytes(secp256k1_scalar *r, const unsigned char *bin, int *overflow) {
-    uint64_t w[BK_SC_WORDS];
     int i, over;
+#if 8 * BK_SC_BYTES == BK_SC_BITS + 1
+    uint64_t w[BK_SC_WORDS];
+    STATIC_ASSERT(BK_SC_BYTES == 8 * BK_SC_WORDS);
     for (i = 0; i < BK_SC_WORDS; i++) {
         const unsigned char *p = bin + 8 * (BK_SC_WORDS - 1 - i);
         w[i] = ((uint64_t)p[0] << 56) | ((uint64_t)p[1] << 48)
@@ -259,6 +272,21 @@ static void secp256k1_scalar_set_bytes(secp256k1_scalar *r, const unsigned char 
     over = bk_sc_reduce_once(w);
     bk_sc_reduce_once(w);
     for (i = 0; i < BK_SC_WORDS; i++) r->d[i] = w[i];
+#else
+    /* More than one spare bit (528 bits for 521-bit n): the value can be many
+     * times n. Report overflow as value >= n, and reduce with reduce_wide (the
+     * value is below 2^(8*BYTES) < 2^(2*BITS)). */
+    uint64_t w[2 * BK_SC_WORDS], t[BK_SC_WORDS];
+    STATIC_ASSERT(8 * BK_SC_BYTES < 2 * BK_SC_BITS && 8 * BK_SC_BYTES <= 64 * BK_SC_WORDS);
+    for (i = 0; i < 2 * BK_SC_WORDS; i++) w[i] = 0;
+    for (i = 0; i < BK_SC_BYTES; i++) {
+        int bit = 8 * (BK_SC_BYTES - 1 - i);
+        w[bit >> 6] |= (uint64_t)bin[i] << (bit & 63);
+    }
+    over = (int)bk_sc_sub(t, w, bk_sc_n);
+    secp256k1_scalar_reduce_wide(r, w);
+    secp256k1_memclear_explicit(t, sizeof(t));
+#endif
     secp256k1_memclear_explicit(w, sizeof(w));
     if (overflow) *overflow = over;
     SECP256K1_SCALAR_VERIFY(r);
@@ -608,6 +636,11 @@ SECP256K1_INLINE static void secp256k1_scalar_cmov(secp256k1_scalar *r, const se
     for (i = 0; i < BK_SC_WORDS; i++) r->d[i] = (r->d[i] & mask0) | (a->d[i] & mask1);
     SECP256K1_SCALAR_VERIFY(r);
 }
+
+#if defined(BK_HAS_GLV)
+/* GLV lambda splits (2D and 4D) and the Eisenstein reductions used by the
+ * bk383/bk511 verification paths. Curves without an endomorphism (satp521d1)
+ * use full-width scalars and none of this. */
 
 /* r[0..BK_SC_HALF_WORDS-1] = round(k * g / 2^BK_SC_GLV_SHIFT). */
 static void bk_scalar_mul_shift_half(uint64_t r[BK_SC_HALF_WORDS], const secp256k1_scalar *k, const uint64_t *g) {
@@ -1231,6 +1264,8 @@ static int bk_scalar_eisenstein_hgcd(
     }
     return 1;
 }
+
+#endif /* defined(BK_HAS_GLV) */
 
 #endif /* !defined(EXHAUSTIVE_TEST_ORDER) */
 

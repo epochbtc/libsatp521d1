@@ -82,8 +82,7 @@ static void secp256k1_ecmult_odd_multiples_table(size_t n, secp256k1_ge *pre_a, 
         secp256k1_fe_mul(&zacc, &a->z, &a->y); /* Z_0 = Y1*Z1 (1) */
     }
     secp256k1_fe_sqr(&s, &a->y);           /* S = Y1^2 (1) */
-    secp256k1_fe_sqr(&l, &a->x);           /* L = X1^2 (1) */
-    secp256k1_fe_mul_3_half(&l);           /* L = (3/2)*X1^2 (2) */
+    bk_gej_double_l(&l, a);                /* L = (3/2)*X1^2 [+ (a/2)*Z1^4] (2) */
     secp256k1_fe_mul(&t, &s, &a->x);       /* T = X1*Y1^2 (1) */
     secp256k1_fe_sqr(&dx, &l);             /* L^2 (1) */
     secp256k1_fe_sqr(&s, &s);              /* S' = Y1^4 (1) */

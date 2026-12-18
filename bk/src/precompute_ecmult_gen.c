@@ -100,7 +100,8 @@ int main(void) {
     FILE *fp;
     size_t config;
     int did_current_config = 0;
-    int n32 = BK_FE_BYTES / 4;
+    /* Tables are written as 32-bit halves of the 64-bit storage words. */
+    int n32 = 2 * ((BK_FE_K + 63) / 64);
     int k;
 
     fp = fopen(outfile, "w");

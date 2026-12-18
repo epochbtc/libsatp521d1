@@ -264,12 +264,32 @@ SECP256K1_INLINE static void bk_fe_words_from_limbs(uint64_t *w, const uint64_t 
 static void secp256k1_fe_impl_set_bytes_mod(secp256k1_fe *r, const unsigned char *a) {
     uint64_t w[BK_FE_WORDS];
     int i;
-    STATIC_ASSERT(8 * BK_FE_BYTES <= BK_FE_R * BK_FE_N);
     for (i = 0; i < BK_FE_WORDS; i++) w[i] = 0;
     for (i = 0; i < BK_FE_BYTES; i++) {
         int bit = 8 * (BK_FE_BYTES - 1 - i);
         w[bit >> 6] |= (uint64_t)a[i] << (bit & 63);
     }
+#if 8 * BK_FE_BYTES > BK_FE_R * BK_FE_N
+    /* The encoding is wider than the limbs (528 > 522 bits for 2^521 - 1). Fold
+     * the bits from K up: hi * 2^K = hi * C (mod p), leaving a value below
+     * 2^K + 2^(8*BYTES - K) * C, which fits in K + 1 bits. */
+    {
+        const int kw = BK_FE_K >> 6, ks = BK_FE_K & 63;
+        uint64_t hi, cy;
+        STATIC_ASSERT(8 * BK_FE_BYTES - BK_FE_K < 64 - 1 && BK_FE_K + 1 <= BK_FE_R * BK_FE_N);
+        hi = w[kw] >> ks;
+        if (ks != 0 && kw + 1 < BK_FE_WORDS) hi |= w[kw + 1] << (64 - ks);
+        for (i = kw + 1; i < BK_FE_WORDS; i++) w[i] = 0;
+        w[kw] &= (((uint64_t)1) << ks) - 1;
+        hi *= BK_FE_C;
+        for (i = 0; i < BK_FE_WORDS; i++) {
+            uint64_t s = w[i] + hi;
+            cy = (uint64_t)(s < hi);
+            w[i] = s;
+            hi = cy;
+        }
+    }
+#endif
     bk_fe_limbs_from_words(r->n, w);
     /* For BK_FE_K < 8*BK_FE_BYTES, bit K may be set in the top limb (putting it at
      * 2*BK_FE_TOPM + 1); one fold brings all limbs within magnitude 1. */
@@ -632,7 +652,18 @@ static void bk_fe_pow_schedule(secp256k1_fe *r, const secp256k1_fe *a, int ones,
         }
         VERIFY_CHECK(j == ones);
     }
-    /* Sliding 3-bit window for low. */
+    /* Sliding 3-bit window for low. A zero low (one run of lowbits squarings,
+     * as for (p+1)/4 = 2^519 when p = 2^521 - 1) may have lowbits > 64. */
+    VERIFY_CHECK(low == 0 || lowbits <= 64);
+    if (low == 0 && lowbits > 0) {
+        /* x may be the input itself (ones == 1), of magnitude up to 8; the
+         * first squaring brings it within bk_fe_sqr_n's bounds. */
+        secp256k1_fe_sqr(&x, &x);
+        if (lowbits > 1) {
+            bk_fe_sqr_n(&x, lowbits - 1);
+        }
+        lowbits = 0;
+    }
     i = lowbits - 1;
     while (i >= 0) {
         if (!((low >> i) & 1)) {
