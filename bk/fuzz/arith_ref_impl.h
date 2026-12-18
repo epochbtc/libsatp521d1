@@ -144,7 +144,11 @@ void BK_ARITH_REF_FN(const uint8_t *data, size_t size, uint8_t out[BK_ARITH_DIFF
 
     secp256k1_scalar_inverse(&sc, &sa);
     secp256k1_scalar_inverse_var(&sb, &sb);
+#if defined(BK_HAS_GLV)
     secp256k1_scalar_split_lambda(&sr1, &sr2, &sa);
+#else
+    secp256k1_scalar_split_half(&sr1, &sr2, &sa);
+#endif
     is_hi = secp256k1_scalar_is_high(&sa);
 
     /* Serialize canonical outputs. */

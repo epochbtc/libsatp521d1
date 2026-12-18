@@ -1,4 +1,4 @@
-/* Headers-only link test verifying that libbk383 and libbk511 static archives
+/* Headers-only link test verifying that libbk383, libbk511 and libsatp521d1 static archives
  * co-link cleanly with zero symbol collisions across core and all enabled
  * optional modules, and that all public headers compile standalone in strict
  * C89 and C++ alongside secp256k1.h. */
@@ -26,8 +26,16 @@
 #include "bk511_musig.h"
 #include "bk511_ellswift.h"
 #include "bk511_silentpayments.h"
+#include "satp521d1.h"
+#include "satp521d1_preallocated.h"
+#include "satp521d1_ecdh.h"
+#include "satp521d1_recovery.h"
+#include "satp521d1_extrakeys.h"
+#include "satp521d1_schnorrsig.h"
+#include "satp521d1_musig.h"
+#include "satp521d1_silentpayments.h"
 
-#define DEFINE_CURVE_LINK_CHECK(PFX, UPFX, L) \
+#define DEFINE_CURVE_LINK_CHECK(PFX, UPFX, L, MASK) \
 static int check_##PFX(void) { \
     unsigned char sk[L], sk2[L], msg[L], msg32[32], aux32[32]; \
     PFX##_context *ctx = NULL; \
@@ -43,8 +51,8 @@ static int check_##PFX(void) { \
         sk2[i] = (unsigned char)(i * 17 + 9); \
         msg[i] = (unsigned char)(i * 23 + 11); \
     } \
-    sk[0] &= 0x3f; \
-    sk2[0] &= 0x3f; \
+    sk[0] &= MASK; \
+    sk2[0] &= MASK; \
     for (i = 0; i < 32; i++) { \
         msg32[i] = (unsigned char)(i * 7 + 3); \
         aux32[i] = (unsigned char)(i * 19 + 1); \
@@ -77,8 +85,49 @@ done: \
     return ok; \
 }
 
-DEFINE_CURVE_LINK_CHECK(bk383, BK383, 48)
-DEFINE_CURVE_LINK_CHECK(bk511, BK511, 64)
+DEFINE_CURVE_LINK_CHECK(bk383, BK383, 48, 0x3f)
+DEFINE_CURVE_LINK_CHECK(bk511, BK511, 64, 0x3f)
+DEFINE_CURVE_LINK_CHECK(satp521d1, SATP521D1, 66, 0x00)
+
+/* satp521d1 modules (always built into libsatp521d1.a by the Makefile). */
+static int check_modules_521(void) {
+    unsigned char sk[66], sk2[66], msg64[64], msg32[32], sec[64], sec2[64], sig[132];
+    satp521d1_context *ctx;
+    satp521d1_pubkey pk, pk2, rec_pk;
+    satp521d1_ecdsa_recoverable_signature rsig;
+    satp521d1_keypair kp;
+    size_t i;
+    int ok = 0;
+
+    for (i = 0; i < 66; i++) {
+        sk[i] = (unsigned char)(i * 13 + 5);
+        sk2[i] = (unsigned char)(i * 17 + 9);
+    }
+    sk[0] = 0;
+    sk2[0] = 1;
+    for (i = 0; i < 64; i++) msg64[i] = (unsigned char)(i * 23 + 11);
+    for (i = 0; i < 32; i++) msg32[i] = (unsigned char)(i * 7 + 3);
+
+    ctx = satp521d1_context_create(SATP521D1_CONTEXT_NONE);
+    if (ctx == NULL) return 0;
+    if (!satp521d1_ec_pubkey_create(ctx, &pk, sk) ||
+        !satp521d1_ec_pubkey_create(ctx, &pk2, sk2) ||
+        !satp521d1_ecdh(ctx, sec, &pk2, sk, NULL, NULL) ||
+        !satp521d1_ecdh(ctx, sec2, &pk, sk2, NULL, NULL) ||
+        memcmp(sec, sec2, 64) != 0 ||
+        !satp521d1_ecdsa_sign_recoverable(ctx, &rsig, msg64, sk, NULL, NULL) ||
+        !satp521d1_ecdsa_recover(ctx, &rec_pk, &rsig, msg64) ||
+        satp521d1_ec_pubkey_cmp(ctx, &rec_pk, &pk) != 0 ||
+        !satp521d1_keypair_create(ctx, &kp, sk) ||
+        !satp521d1_schnorrsig_sign32(ctx, sig, msg32, &kp, NULL) ||
+        !satp521d1_schnorrsig_verify(ctx, sig, msg32, 32, &pk)) {
+        goto done;
+    }
+    ok = 1;
+done:
+    satp521d1_context_destroy(ctx);
+    return ok;
+}
 
 static int check_optional_modules_383(void) {
     unsigned char sk[48], sk2[48], msg[48], msg32[32], aux32[32];
@@ -376,6 +425,10 @@ int main(void) {
         fprintf(stderr, "test_link: bk511 archive check failed\n");
         return 1;
     }
-    printf("test_link: bk383 + bk511 static archive link test passed\n");
+    if (!check_satp521d1() || !check_modules_521()) {
+        fprintf(stderr, "test_link: satp521d1 archive check failed\n");
+        return 1;
+    }
+    printf("test_link: bk383 + bk511 + satp521d1 static archive link test passed\n");
     return 0;
 }

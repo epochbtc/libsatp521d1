@@ -1,6 +1,6 @@
 /* libFuzzer target: differential field and scalar arithmetic comparing the
  * 64-bit (int128) backend bit-for-bit against the 32-bit (int64) fallback
- * backend for bk383/bk511. */
+ * backend for bk383/bk511/satp521d1. */
 
 #include <stddef.h>
 #include <stdint.h>
@@ -11,8 +11,10 @@
 #define BK_ARITH_DIFF_OUT_LEN (8 * 48 + 8)
 #elif BK_CURVE == 511
 #define BK_ARITH_DIFF_OUT_LEN (8 * 64 + 8)
+#elif BK_CURVE == 521
+#define BK_ARITH_DIFF_OUT_LEN (8 * 66 + 8)
 #else
-#error "fuzz_arith_diff requires BK_CURVE 383 or 511"
+#error "fuzz_arith_diff requires BK_CURVE 383, 511 or 521"
 #endif
 
 extern void bk_fuzz_arith_int128(const uint8_t *data, size_t size, uint8_t out[BK_ARITH_DIFF_OUT_LEN]);

@@ -100,9 +100,9 @@ def point_add(C: Curve, P1: Point, P2: Point) -> Point:
     if x1 == x2 and (y1 + y2) % C.p == 0:
         return None
     if P1 == P2:
-        lam = (3 * x1 * x1 + C.a) * pow(2 * y1, C.p - 2, C.p) % C.p
+        lam = (3 * x1 * x1 + C.a) * pow(2 * y1, -1, C.p) % C.p
     else:
-        lam = (y2 - y1) * pow(x2 - x1, C.p - 2, C.p) % C.p
+        lam = (y2 - y1) * pow(x2 - x1, -1, C.p) % C.p
     x3 = (lam * lam - x1 - x2) % C.p
     return (x3, (lam * (x1 - x3) - y1) % C.p)
 

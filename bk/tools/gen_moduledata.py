@@ -60,30 +60,33 @@ def rfc6979_nonces(C, x, h1, extra=b"", count=3):
     qlen = C.bits
     bx = x.to_bytes(L, "big")
     bh = (bits2int(C, h1) % C.n).to_bytes(L, "big")
-    V = b"\x01" * 32
-    K = b"\x00" * 32
-    K = hmac.new(K, V + b"\x00" + bx + bh + extra, hashlib.sha256).digest()
-    V = hmac.new(K, V, hashlib.sha256).digest()
-    K = hmac.new(K, V + b"\x01" + bx + bh + extra, hashlib.sha256).digest()
-    V = hmac.new(K, V, hashlib.sha256).digest()
+    H = ref.hash_fn(C.hash)
+    V = b"\x01" * H().digest_size
+    K = b"\x00" * H().digest_size
+    K = hmac.new(K, V + b"\x00" + bx + bh + extra, H).digest()
+    V = hmac.new(K, V, H).digest()
+    K = hmac.new(K, V + b"\x01" + bx + bh + extra, H).digest()
+    V = hmac.new(K, V, H).digest()
     out = []
     while len(out) < count:
         T = b""
         while len(T) * 8 < qlen:
-            V = hmac.new(K, V, hashlib.sha256).digest()
+            V = hmac.new(K, V, H).digest()
             T += V
         k = bits2int(C, T)
         if 1 <= k < C.n:
             out.append(k)
-        K = hmac.new(K, V + b"\x00", hashlib.sha256).digest()
-        V = hmac.new(K, V, hashlib.sha256).digest()
+        K = hmac.new(K, V + b"\x00", H).digest()
+        V = hmac.new(K, V, H).digest()
     return out
 
 
 def ecdsa_section(o, C):
     L = C.size
     sk = bytes((((i + 1) * 0x11 - 0x10) & 0xff) for i in range(L))
-    msg = bytes(((((i * 31 + 5) ^ (i & 1)) & 0xff) | (0x80 if i == 0 else 0)) for i in range(L))
+    if 8 * L - C.bits > 1:
+        sk = bytes([sk[0] & (0xff >> (8 * L - C.bits))]) + sk[1:]
+    msg = bytes(((((i * 31 + 5) ^ (i & 1)) & 0xff) | (0x80 if i == 0 else 0)) for i in range(ref.ecdsa_msg_bytes(C)))
     extra = bytes(((i * 11 + 3) & 0xff) for i in range(32))
 
     d = int.from_bytes(sk, "big")
@@ -101,7 +104,7 @@ def ecdsa_section(o, C):
             s = C.n - s
         return r.to_bytes(L, "big") + s.to_bytes(L, "big")
 
-    o.append("/* ECDSA / RFC 6979 KATs (SEC1 bits2int + HMAC-SHA256 + low-S). */")
+    o.append("/* ECDSA / RFC 6979 KATs (SEC1 bits2int + HMAC-%s + low-S). */" % C.hash.upper())
     emit_arr(o, "td_ecdsa_sk", sk)
     emit_arr(o, "td_ecdsa_msg", msg)
     emit_arr(o, "td_ecdsa_extra", extra)
@@ -119,7 +122,7 @@ def musig_section(o, C):
     def pat(mul, add, n, mask=False):
         b = bytearray(((i * mul + add) & 0xff) for i in range(n))
         if mask:
-            b[0] &= 0x3f
+            b[0] &= 0x7f >> (8 * L - C.bits)
         return bytes(b)
 
     sk0, sk1, tw = pat(19, 3, L, True), pat(23, 11, L, True), pat(7, 5, L, True)
@@ -129,7 +132,7 @@ def musig_section(o, C):
     P = [ref.point_mul(C, ref.G(C), x) for x in d]
     ser = [ref.encode_point(C, p) for p in P]
 
-    pks_hash = ref.tagged_hash(C.name + "/KeyAgg list", b"".join(ser))
+    pks_hash = ref.tagged_hash(C.name + "/KeyAgg list", b"".join(ser), C.hash)
     second = next((s for s in ser[1:] if s != ser[0]), None)
 
     def coef(s):
@@ -289,7 +292,7 @@ def silentpayments_section(o, C):
     def pat(mul, add, n, mask=False):
         b = bytearray(((i * mul + add) & 0xff) for i in range(n))
         if mask:
-            b[0] &= 0x3f
+            b[0] &= 0x7f >> (8 * L - C.bits)
         return bytes(b)
 
     outpoint36 = pat(11, 3, 36)
@@ -300,7 +303,7 @@ def silentpayments_section(o, C):
     # Choose a2 deterministically so a2*G has odd y-coordinate (exercises odd-y keypair input);
     # emitted as td_sp_a2 from a2_base = (0x07, 0x18, ...) negated mod n when even-y.
     a2_base = bytearray(((i * 0x11 + 7) & 0xff) for i in range(L))
-    a2_base[0] &= 0x3f
+    a2_base[0] &= 0x7f >> (8 * L - C.bits)
     a2 = int.from_bytes(a2_base, "big")
     P_a2 = ref.point_mul(C, ref.G(C), a2)
     if (P_a2[1] & 1) == 0:
@@ -342,14 +345,70 @@ def silentpayments_section(o, C):
     emit_arr(o, "td_sp_tw1", ((tw1 + lbl_tw) % C.n).to_bytes(L, "big"))
 
 
+def ecdsa_vectors_section(o, C):
+    """bk/vectors/satp521d1-ecdsa.csv (from gen_satp521d1_vectors.py), each row
+    re-checked here against reference.py."""
+    import csv
+    L = C.size
+    ml = ref.ecdsa_msg_bytes(C)
+    rows = list(csv.DictReader(open(os.path.join(HERE, "..", "vectors", "satp521d1-ecdsa.csv"))))
+    o.append("")
+    o.append("/* bk/vectors/satp521d1-ecdsa.csv. */")
+    o.append("#define TD_ECDSA_VEC_COUNT %d" % len(rows))
+    o.append("static const struct { unsigned char sk[%d]; unsigned char pk[%d]; unsigned char msg[%d]; "
+             "unsigned char extra[32]; int has_extra; unsigned char sig[%d]; unsigned char der[%d]; "
+             "size_t derlen; int recid; int expect; } td_ecdsa_vec[%d] = {" % (L, L, ml, 2 * L, 2 * L + 7, len(rows)))
+
+    def c(b, n):
+        b = b.ljust(n, b"\0")
+        return "{" + ",".join("0x%02x" % x for x in b) + "}"
+    for r in rows:
+        sk, pk, msg, extra, sig, der = (bytes.fromhex(r[k]) for k in
+                                        ("secret key", "public key", "message", "extra data", "signature", "der"))
+        ok = r["verification result"] == "TRUE"
+        assert ref.ecdsa_verify(C, msg, pk, sig) == ok
+        if sk:
+            assert ref.pubkey_gen(C, sk) == pk
+            assert ref.ecdsa_sign(C, msg, sk, extra) == sig
+        o.append("    {%s, %s, %s, %s, %d, %s, %s, %d, %d, %d}," % (
+            c(sk, L), c(pk, L), c(msg, ml), c(extra, 32), int(bool(extra)), c(sig, 2 * L), c(der, 2 * L + 7),
+            len(der), int(r["recovery id"]) if r["recovery id"] else -1, int(ok)))
+    o.append("};")
+
+    # RFC 6979 appendix A.2.7: NIST P-521 with SHA-512. The nonce depends only on
+    # q, x and the message hash, so these check the C HMAC-SHA512 generator
+    # (key material x || bits2octets(h1), 66-byte output, bits2int) directly.
+    q = int("1" + "F" * 63 + "FFA51868783BF2F966B7FCC0148F709A5D03BB5C9B8899C47AEBB6FB71E91386409", 16)
+    x = int("0FAD06DAA62BA3B25D2FB40133DA757205DE67F5BB0018FEE8C86E1B68C7E75C"
+            "AA896EB32F1F47C70855836A6D16FCC1466F6D8FBEC67DB89EC0C08B0E996B83538", 16)
+    kats = [(b"sample", int("1DAE2EA071F8110DC26882D4D5EAE0621A3256FC8847FB9022E2B7D28E6F1019"
+                            "8B1574FDD03A9053C08A1854A168AA5A57470EC97DD5CE090124EF52A2F7ECBFFD3", 16)),
+            (b"test", int("16200813020EC986863BEDFC1B121F605C1215645018AEA1A7B215A564DE9EB1"
+                          "B38A67AA1128B80CE391C4FB71187654AAA3431027BFC7F395766CA988C964DC56D", 16))]
+    Cq = ref.Curve(name="P521", bits=521, size=66, p=2**521 - 1, b=0, n=q, gx=0, gy=0,
+                   hash="sha512", ecdsa_msg_bytes=64)
+    o.append("/* RFC 6979 A.2.7 (P-521, SHA-512): key material and the first nonce. */")
+    o.append("static const struct { unsigned char key[%d]; unsigned char k[%d]; } td_rfc6979_p521[%d] = {"
+             % (2 * L, L, len(kats)))
+    for m, k in kats:
+        h1 = hashlib.sha512(m).digest()
+        assert ref.rfc6979_nonce(Cq, x, h1) == k
+        key = x.to_bytes(L, "big") + (ref.bits2int(Cq, h1) % q).to_bytes(L, "big")
+        o.append("    {%s, %s}," % (c(key, 2 * L), c(k.to_bytes(L, "big"), L)))
+    o.append("};")
+
+
 def main():
     os.makedirs(OUT, exist_ok=True)
-    for name, C in (("bk383", ref.BK383), ("bk511", ref.BK511)):
+    for name, C in (("bk383", ref.BK383), ("bk511", ref.BK511), ("satp521d1", ref.SATP521D1)):
         o = ["/* Generated by bk/tools/gen_moduledata.py. Do not edit. */", ""]
         ecdsa_section(o, C)
         musig_section(o, C)
-        ellswift_section(o, C)
+        if C.a == 0:
+            ellswift_section(o, C)
         silentpayments_section(o, C)
+        if C is ref.SATP521D1:
+            ecdsa_vectors_section(o, C)
         path = os.path.join(OUT, name + "_modules.h")
         with open(path, "w") as f:
             f.write("\n".join(o) + "\n")

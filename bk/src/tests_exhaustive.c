@@ -50,7 +50,11 @@ static void check_fail(const char *msg, int idx, int line) {
     } \
 } while (0)
 
+#if BK_CURVE == 521
+#define EXHAUSTIVE_SUBGROUP_ORDER 199
+#else
 #define EXHAUSTIVE_SUBGROUP_ORDER 19
+#endif
 
 #if BK_CURVE == 383
 /* Sextic twist y^2 = x^3 + 7 over F_{2^383 - 1694677}: odd curve order
@@ -90,8 +94,29 @@ static const unsigned char exhaustive_gy_bytes[64] = {
     0x5b, 0xcf, 0xdf, 0x6e, 0x3e, 0x3f, 0x65, 0xa2, 0x58, 0x38, 0x80, 0x10,
     0x53, 0x6a, 0x8f, 0xf8
 };
+#elif BK_CURVE == 521
+/* y^2 = x^3 - 3x + 168 over 2^521 - 1 (same a as satp521d1, other b): a point
+ * of prime order 199 (bk/doc/satp521d1.md). The group law never reads b, so
+ * all 199 x 199 sums exercise the a = -3 formulas, including doublings. */
+#define EXHAUSTIVE_TWIST_B 168
+static const unsigned char exhaustive_gx_bytes[66] = {
+    0x00, 0x18, 0xbb, 0xeb, 0x93, 0xbd, 0xdf, 0x69, 0xd8, 0x60, 0x07, 0x92,
+    0x3b, 0xf7, 0xc9, 0xff, 0x70, 0x48, 0x3b, 0x9b, 0x75, 0x99, 0x8e, 0x1c,
+    0xcb, 0x3f, 0xa8, 0x4d, 0xbc, 0xe9, 0x4c, 0x34, 0x34, 0x21, 0x97, 0x31,
+    0x57, 0xf8, 0xe2, 0xc8, 0xc4, 0x13, 0x07, 0x3a, 0x7a, 0xed, 0x07, 0x3b,
+    0x07, 0xb7, 0x2e, 0x1d, 0xb8, 0x9d, 0xd7, 0x45, 0x32, 0xb9, 0x90, 0xd7,
+    0x2c, 0xcb, 0x54, 0x9c, 0xe0, 0x2b
+};
+static const unsigned char exhaustive_gy_bytes[66] = {
+    0x00, 0x41, 0x09, 0xfe, 0x76, 0xfe, 0x37, 0xbc, 0x78, 0xb2, 0xba, 0xe1,
+    0x71, 0xe7, 0x12, 0xe2, 0x48, 0x3c, 0x91, 0x46, 0x83, 0xe7, 0xae, 0x17,
+    0xc8, 0x46, 0xc1, 0xa5, 0xa5, 0xc6, 0x30, 0x33, 0xa8, 0x6e, 0x6a, 0x6e,
+    0x52, 0xdd, 0xc1, 0x33, 0x66, 0xe2, 0xc1, 0x59, 0xfa, 0xb1, 0xf1, 0x88,
+    0xf4, 0xa1, 0x15, 0xc2, 0xad, 0x6a, 0x2f, 0xf6, 0xd1, 0x55, 0x1c, 0xac,
+    0x87, 0x97, 0x42, 0x98, 0xed, 0xab
+};
 #else
-#error "tests_exhaustive requires BK_CURVE 383 or 511"
+#error "tests_exhaustive requires BK_CURVE 383, 511 or 521"
 #endif
 
 static void make_deterministic_fe(secp256k1_fe *r, unsigned int seed) {
@@ -121,6 +146,14 @@ static void test_exhaustive_subgroup(int rescale_z) {
     secp256k1_fe_sqr(&lhs, &gy);
     secp256k1_fe_sqr(&rhs, &gx);
     secp256k1_fe_mul(&rhs, &rhs, &gx);
+#if defined(BK_A_IS_MINUS_3)
+    {
+        secp256k1_fe t = gx;
+        secp256k1_fe_mul_int(&t, 3);
+        secp256k1_fe_negate(&t, &t, 3);
+        secp256k1_fe_add(&rhs, &t);
+    }
+#endif
     secp256k1_fe_add_int(&rhs, EXHAUSTIVE_TWIST_B);
     CHECK_EX(secp256k1_fe_equal(&lhs, &rhs) == 1, "ex G_19 on twist curve", 0);
     secp256k1_ge_set_xy(&g_ex, &gx, &gy);
@@ -145,6 +178,7 @@ static void test_exhaustive_subgroup(int rescale_z) {
         CHECK_EX(secp256k1_gej_is_infinity(&wrap), "ex 19*G == O", 0);
     }
 
+#if defined(BK_HAS_GLV)
     /* Exhaustive endomorphism check: ge_mul_lambda(group[i]) == group[i*lambda mod 19]. */
     for (i = 0; i < EXHAUSTIVE_SUBGROUP_ORDER; i++) {
         secp256k1_ge res;
@@ -152,6 +186,19 @@ static void test_exhaustive_subgroup(int rescale_z) {
         CHECK_EX(secp256k1_ge_eq_var(&res, &group[(i * EXHAUSTIVE_LAMBDA_Q) % EXHAUSTIVE_SUBGROUP_ORDER]),
                  "ex endomorphism", i);
     }
+#else
+    /* Doubling chain: 2^k * G_q by gej_double matches group[2^k mod q]. */
+    {
+        secp256k1_gej d;
+        int e = 1;
+        secp256k1_gej_set_ge(&d, &g_ex);
+        for (i = 1; i < 2 * EXHAUSTIVE_SUBGROUP_ORDER; i++) {
+            secp256k1_gej_double(&d, &d);
+            e = (2 * e) % EXHAUSTIVE_SUBGROUP_ORDER;
+            CHECK_EX(secp256k1_gej_eq_ge_var(&d, &group[e]), "ex doubling chain", i);
+        }
+    }
+#endif
 
     /* Exhaustive addition across all 19 x 19 pairs. */
     for (j = 0; j < EXHAUSTIVE_SUBGROUP_ORDER; j++) {
@@ -331,12 +378,23 @@ static int ex_multi_cb(secp256k1_scalar *sc, secp256k1_ge *pt, size_t idx, void 
 }
 
 static void build_basis(const BK_CONTEXT *ctx, secp256k1_scalar *basis_s, secp256k1_ge *basis_p, secp256k1_gej *basis_pj) {
+#if defined(BK_HAS_GLV)
     static const uint64_t lam_w[BK_SC_WORDS] = BK_SC_LAMBDA;
+#endif
     secp256k1_scalar lam, two_lam, one, half;
     int i;
 
+#if defined(BK_HAS_GLV)
     for (i = 0; i < BK_SC_WORDS; i++) lam.d[i] = lam_w[i];
     secp256k1_scalar_add(&two_lam, &lam, &lam);
+#else
+    /* No endomorphism: slots 11..14 hold 2^261, -2^261 (the generator table
+     * split), 2^520 and -2^520 instead of +-lambda, +-2*lambda. */
+    secp256k1_scalar_set_int(&lam, 0);
+    secp256k1_scalar_cadd_bit(&lam, BK_SC_SPLIT_G, 1);
+    secp256k1_scalar_set_int(&two_lam, 0);
+    secp256k1_scalar_cadd_bit(&two_lam, BK_SC_BITS - 1, 1);
+#endif
     secp256k1_scalar_set_int(&one, 1);
     /* (n - 1) / 2 = -1/2 mod n; compute by halving -1 = n - 1. */
     secp256k1_scalar_negate(&half, &one);
@@ -376,11 +434,20 @@ static void build_basis(const BK_CONTEXT *ctx, secp256k1_scalar *basis_s, secp25
         }
     }
     CHECK_EX(secp256k1_ge_is_infinity(&basis_p[0]), "basis[0] == O", 0);
+#if defined(BK_HAS_GLV)
     {
         secp256k1_ge lg;
         secp256k1_ge_mul_lambda(&lg, &secp256k1_ge_const_g);
         CHECK_EX(secp256k1_ge_eq_var(&basis_p[11], &lg), "basis[11] == lambda*G", 0);
     }
+#else
+    {
+        secp256k1_gej d;
+        secp256k1_gej_set_ge(&d, &secp256k1_ge_const_g);
+        for (i = 0; i < BK_SC_SPLIT_G; i++) secp256k1_gej_double_var(&d, &d, NULL);
+        CHECK_EX(secp256k1_gej_eq_ge_var(&d, &basis_p[11]), "basis[11] == 2^261*G", 0);
+    }
+#endif
 }
 
 static void test_exhaustive_real_ecmult(const BK_CONTEXT *ctx, const secp256k1_scalar *basis_s, const secp256k1_ge *basis_p, const secp256k1_gej *basis_pj) {
@@ -400,6 +467,7 @@ static void test_exhaustive_real_ecmult(const BK_CONTEXT *ctx, const secp256k1_s
             secp256k1_ecmult_const(&resj, &basis_p[i], &basis_s[j]);
             CHECK_EX(secp256k1_gej_eq_ge_var(&resj, &expected), "ex ecmult_const", i * 100 + j);
 
+#if defined(BK_HAS_GLV)
             if (i > 0 && j > 0) {
                 secp256k1_fe x_out, xd, xn;
                 CHECK_EX(secp256k1_ecmult_const_xonly(&x_out, &basis_p[i].x, NULL, &basis_s[j], 1) == 1, "ex xonly null d", i * 100 + j);
@@ -410,6 +478,7 @@ static void test_exhaustive_real_ecmult(const BK_CONTEXT *ctx, const secp256k1_s
                 CHECK_EX(secp256k1_ecmult_const_xonly(&x_out, &xn, &xd, &basis_s[j], 0) == 1, "ex xonly frac d", i * 100 + j);
                 CHECK_EX(secp256k1_fe_equal(&x_out, &expected.x) == 1, "ex xonly frac d eq", i * 100 + j);
             }
+#endif
         }
     }
 
@@ -568,6 +637,7 @@ static void test_exhaustive_real_ecmult(const BK_CONTEXT *ctx, const secp256k1_s
             secp256k1_ecmult_const(&resj, &secp256k1_ge_const_g, &sc_pm1);
             CHECK_EX(secp256k1_gej_eq_ge_var(&resj, &gen_pm1), "ex const 2^b-1", b);
 
+#if defined(BK_HAS_GLV)
             /* ecmult_const_xonly(G.x, 2^b) and (when nonzero) (G.x, 2^b - 1) */
             if (!secp256k1_scalar_is_zero(&sc_pow)) {
                 CHECK_EX(secp256k1_ecmult_const_xonly(&x_out, &secp256k1_ge_const_g.x, NULL, &sc_pow, 1) == 1, "ex xonly 2^b", b);
@@ -577,6 +647,9 @@ static void test_exhaustive_real_ecmult(const BK_CONTEXT *ctx, const secp256k1_s
                 CHECK_EX(secp256k1_ecmult_const_xonly(&x_out, &secp256k1_ge_const_g.x, NULL, &sc_pm1, 1) == 1, "ex xonly 2^b-1", b);
                 CHECK_EX(secp256k1_fe_equal(&x_out, &gen_pm1.x) == 1, "ex xonly 2^b-1 eq", b);
             }
+#else
+            (void)x_out;
+#endif
 
             /* ecmult((2^b - 1)*G + 2^b*G) == (2^(b+1) - 1)*G */
             secp256k1_gej_add_var(&exp_sum, &exp_pm1, &acc_pow, NULL);
@@ -866,8 +939,14 @@ static void test_exhaustive_modules(const BK_CONTEXT *ctx, const secp256k1_scala
                     unsigned char ssig[2 * BK_L];
                     ep.ndata = k_bytes;
                     CHECK_EX(BK_FN(keypair_create)(ctx, &kp_d, d_bytes) == 1, "ex dk schnorr kp", i * 10 + j);
-                    CHECK_EX(BK_FN(schnorrsig_sign_custom)(ctx, ssig, msg32, 32, &kp_d, &ep) == 1, "ex dk schnorr sign", i * 10 + j);
-                    CHECK_EX(BK_FN(schnorrsig_verify)(ctx, ssig, msg32, 32, &pk_d) == 1, "ex dk schnorr verify", i * 10 + j);
+                    if (secp256k1_is_zero_array(k_bytes, 32) || secp256k1_is_zero_array(k_bytes + BK_L - 32, 32)) {
+                        /* (2^261 for satp521d1: its low 32 bytes are zero.) A custom
+                         * nonce with an all-zero 32-byte end is rejected as truncated. */
+                        CHECK_EX(BK_FN(schnorrsig_sign_custom)(ctx, ssig, msg32, 32, &kp_d, &ep) == 0, "ex dk schnorr zero-end nonce rejected", i * 10 + j);
+                    } else {
+                        CHECK_EX(BK_FN(schnorrsig_sign_custom)(ctx, ssig, msg32, 32, &kp_d, &ep) == 1, "ex dk schnorr sign", i * 10 + j);
+                        CHECK_EX(BK_FN(schnorrsig_verify)(ctx, ssig, msg32, 32, &pk_d) == 1, "ex dk schnorr verify", i * 10 + j);
+                    }
                 }
 #endif
             }

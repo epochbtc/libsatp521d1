@@ -67,8 +67,8 @@ int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size) {
         memcpy(&bad_sum, data, sizeof(bad_sum));
         memcpy(sk_scan, data + sizeof(bad_sum), BK_L);
         memcpy(sk_spend, data + sizeof(bad_sum) + BK_L, BK_L);
-        sk_scan[0] &= 0x3f;
-        sk_spend[0] &= 0x3f;
+        sk_scan[0] &= (unsigned char)(0x7f >> BK_SPARE_BITS);
+        sk_spend[0] &= (unsigned char)(0x7f >> BK_SPARE_BITS);
         if (!BK_FN(ec_seckey_verify)(ctx, sk_scan)) sk_scan[BK_L - 1] |= 1;
         if (!BK_FN(ec_seckey_verify)(ctx, sk_spend)) sk_spend[BK_L - 1] |= 1;
         FUZZ_CHECK(BK_FN(ec_pubkey_create)(ctx, &pk_spend, sk_spend) == 1);
@@ -110,7 +110,7 @@ int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size) {
         memcpy(sk_a2, data + 37 + BK_L, BK_L);
         memcpy(sk_scan, data + 37 + 2 * BK_L, BK_L);
         memcpy(sk_spend, data + 37 + 3 * BK_L, BK_L);
-        sk_a1[0] &= 0x3f; sk_a2[0] &= 0x3f; sk_scan[0] &= 0x3f; sk_spend[0] &= 0x3f;
+        sk_a1[0] &= (unsigned char)(0x7f >> BK_SPARE_BITS); sk_a2[0] &= (unsigned char)(0x7f >> BK_SPARE_BITS); sk_scan[0] &= (unsigned char)(0x7f >> BK_SPARE_BITS); sk_spend[0] &= (unsigned char)(0x7f >> BK_SPARE_BITS);
         if (!BK_FN(ec_seckey_verify)(ctx, sk_a1)) sk_a1[BK_L - 1] |= 1;
         if (!BK_FN(ec_seckey_verify)(ctx, sk_a2)) sk_a2[BK_L - 1] |= 1;
         if (!BK_FN(ec_seckey_verify)(ctx, sk_scan)) sk_scan[BK_L - 1] |= 1;

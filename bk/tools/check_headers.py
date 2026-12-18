@@ -114,6 +114,8 @@ def declared_api_symbols(cname):
     syms = set()
     for suf in SUFFIXES:
         path = os.path.join(INC_DIR, cname + suf)
+        if cname == "satp521d1" and suf == "_ellswift.h":
+            continue
         with open(path) as f:
             code = strip_comments(f.read())
         # Collapse multi-line declarations starting with BK{383,511}_API up to ';'.
@@ -126,10 +128,13 @@ def declared_api_symbols(cname):
     return syms
 
 
-def check_archive_exports(nm_bin, lib383, lib511):
+def check_archive_exports(nm_bin, lib383, lib511, libsatp=None):
     """Verify every declared public symbol is exported and no unexpected globals exist."""
     errors = []
-    for cname, lib in [("bk383", lib383), ("bk511", lib511)]:
+    libs = [("bk383", lib383), ("bk511", lib511)]
+    if libsatp is not None:
+        libs.append(("satp521d1", libsatp))
+    for cname, lib in libs:
         res = subprocess.run([nm_bin, "-g", "--defined-only", lib],
                              stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
         if res.returncode != 0:
@@ -188,16 +193,31 @@ def main():
                 diff = "\n".join(difflib.unified_diff(c383.splitlines(), c511.splitlines(), p383, p511, n=1, lineterm=""))
                 errors.append("API declaration mismatch between %s and %s:\n%s" % (p383, p511, diff))
     errors.extend(check_ellswift_constants())
-    if len(sys.argv) == 5 and sys.argv[1] == "--check-exports":
-        errors.extend(check_archive_exports(sys.argv[2], sys.argv[3], sys.argv[4]))
+    # satp521d1: the same header set except ellswift (not built for a = -3).
+    # Its declarations differ from bk383/bk511 in sizes, the ECDSA message
+    # length and the hash names, so only presence and style are checked here;
+    # test_link.c and the export check below cover the API.
+    n_satp = 0
+    for suf in SUFFIXES:
+        if suf == "_ellswift.h":
+            continue
+        p = os.path.join(INC_DIR, "satp521d1" + suf)
+        if not os.path.exists(p):
+            errors.append("Missing header: %s" % p)
+            continue
+        with open(p) as f:
+            errors.extend(check_style(p, f.read()))
+        n_satp += 1
+    if len(sys.argv) in (5, 6) and sys.argv[1] == "--check-exports":
+        errors.extend(check_archive_exports(*sys.argv[2:]))
     elif len(sys.argv) > 1:
-        print("Usage: check_headers.py [--check-exports <nm> <libbk383.a> <libbk511.a>]", file=sys.stderr)
+        print("Usage: check_headers.py [--check-exports <nm> <libbk383.a> <libbk511.a> [<libsatp521d1.a>]]", file=sys.stderr)
         return 2
     if errors:
         for e in errors:
             print("FAIL:", e, file=sys.stderr)
         return 1
-    print("check_headers: all %d public headers consistent and clean" % (len(SUFFIXES) * 2))
+    print("check_headers: all %d public headers consistent and clean" % (len(SUFFIXES) * 2 + n_satp))
     return 0
 
 

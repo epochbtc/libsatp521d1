@@ -77,8 +77,10 @@ int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size) {
         BK_SCHNORRSIG_EXTRAPARAMS ep =
 #if BK_CURVE == 383
             BK383_SCHNORRSIG_EXTRAPARAMS_INIT;
-#else
+#elif BK_CURVE == 511
             BK511_SCHNORRSIG_EXTRAPARAMS_INIT;
+#else
+            SATP521D1_SCHNORRSIG_EXTRAPARAMS_INIT;
 #endif
         ep.ndata = (void *)aux;
 

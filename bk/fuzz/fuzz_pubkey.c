@@ -109,10 +109,12 @@ int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size) {
 
 #ifdef ENABLE_MODULE_ECDH
         {
-            unsigned char out1[32], out2[32];
+            unsigned char out1[64], out2[64];
+            memset(out1, 0, sizeof(out1));
+            memset(out2, 0, sizeof(out2));
             FUZZ_CHECK(BK_FN(ecdh)(ctx, out1, &pk2, sk1, NULL, NULL) == 1);
             FUZZ_CHECK(BK_FN(ecdh)(ctx, out2, &pk1, sk2, NULL, NULL) == 1);
-            FUZZ_CHECK(memcmp(out1, out2, 32) == 0);
+            FUZZ_CHECK(memcmp(out1, out2, sizeof(out1)) == 0);
         }
 #endif
 

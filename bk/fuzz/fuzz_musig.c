@@ -78,7 +78,7 @@ int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size) {
                     sks[2][BK_L - 1] ^= 0x55;
                 }
             }
-            sks[i][0] &= 0x3f;
+            sks[i][0] &= (unsigned char)(0x7f >> BK_SPARE_BITS);
             if (!BK_FN(ec_seckey_verify)(ctx, sks[i])) {
                 sks[i][BK_L - 1] |= 1;
             }
@@ -93,7 +93,7 @@ int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size) {
         if (do_tweak) {
             unsigned char tw[BK_L];
             memcpy(tw, base + 2 * BK_L, BK_L);
-            tw[0] &= 0x3f;
+            tw[0] &= (unsigned char)(0x7f >> BK_SPARE_BITS);
             if (BK_FN(ec_seckey_verify)(ctx, tw)) {
                 if (!BK_FN(musig_pubkey_ec_tweak_add)(ctx, &agg_pk, &cache, tw)) {
                     return 0;

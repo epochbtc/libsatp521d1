@@ -42,13 +42,20 @@ static void ex_scalar_bytes(unsigned char out[BK_L], int v) {
 }
 
 /* Encode small integer v in [0, EXHAUSTIVE_TEST_ORDER) so that FIPS 186-5
- * bits2int (which right-shifts by 1 bit since BK_SC_BITS == 8*BK_L - 1)
- * recovers v exactly. */
+ * bits2int recovers v exactly: bk383/bk511 right-shift their L-byte message
+ * by 1 bit (BK_SC_BITS == 8*BK_L - 1); the 64-byte satp521d1 message is
+ * shorter than the order and is used as is. */
 static void ex_ecdsa_msg_bytes(unsigned char out[BK_L], int v) {
+#if 8 * BK_ECDSA_MSG_BYTES > BK_SC_BITS
     unsigned int shifted = ((unsigned int)v) << 1;
     memset(out, 0, BK_L);
     out[BK_L - 2] = (unsigned char)(shifted >> 8);
     out[BK_L - 1] = (unsigned char)(shifted & 0xffU);
+#else
+    memset(out, 0, BK_L);
+    out[BK_ECDSA_MSG_BYTES - 2] = (unsigned char)(((unsigned int)v) >> 8);
+    out[BK_ECDSA_MSG_BYTES - 1] = (unsigned char)(((unsigned int)v) & 0xffU);
+#endif
 }
 
 static void ex_r_from_k(secp256k1_scalar *r, const secp256k1_ge *group, int k, int *overflow) {
@@ -136,11 +143,24 @@ static void ex_test_scalar(void) {
             CHECK_EX(secp256k1_scalar_is_one(&tmp), "ex scalar a*inv == 1", a);
         }
 
+#if defined(BK_HAS_GLV)
         secp256k1_scalar_split_lambda(&r1, &r2, &sa);
         secp256k1_scalar_set_int(&tmp, EXHAUSTIVE_TEST_LAMBDA);
         secp256k1_scalar_mul(&tmp, &tmp, &r2);
         secp256k1_scalar_add(&tmp, &tmp, &r1);
         CHECK_EX(secp256k1_scalar_eq(&tmp, &sa), "ex scalar split_lambda", a);
+#else
+        {
+            int i;
+            secp256k1_scalar_split_half(&r1, &r2, &sa);
+            tmp = r2;
+            for (i = 0; i < BK_SC_SPLIT_G; i++) {
+                secp256k1_scalar_add(&tmp, &tmp, &tmp);
+            }
+            secp256k1_scalar_add(&tmp, &tmp, &r1);
+            CHECK_EX(secp256k1_scalar_eq(&tmp, &sa), "ex scalar split_half", a);
+        }
+#endif
 
         for (b = 0; b < EXHAUSTIVE_TEST_ORDER; b++) {
             secp256k1_scalar sb, sum, prod;
@@ -176,10 +196,12 @@ static void ex_test_group(const secp256k1_ge *group, const secp256k1_gej *groupj
             secp256k1_gej_neg(&tmpj, &groupj[i]);
             CHECK_EX(secp256k1_gej_eq_ge_var(&tmpj, &group[EXHAUSTIVE_TEST_ORDER - i]), "ex gej_neg", i);
 
+#if defined(BK_HAS_GLV)
             /* Endomorphism lambda */
             secp256k1_ge_mul_lambda(&tmp, &group[i]);
             CHECK_EX(secp256k1_ge_eq_var(&tmp, &group[(i * (int)EXHAUSTIVE_TEST_LAMBDA) % EXHAUSTIVE_TEST_ORDER]),
                      "ex ge_mul_lambda", i);
+#endif
 
             /* Correct subgroup membership */
             CHECK_EX(secp256k1_ge_is_in_correct_subgroup(&group[i]) == 1, "ex subgroup valid", i);
@@ -255,12 +277,16 @@ static void ex_test_ecmult(const BK_CONTEXT *ctx, const secp256k1_ge *group, con
             secp256k1_scalar_set_int(&sc, (unsigned int)i);
             secp256k1_ecmult_const(&rj, &group[j], &sc);
             CHECK_EX(secp256k1_gej_eq_ge_var(&rj, &group[prod]), "ex ecmult_const", j * EXHAUSTIVE_TEST_ORDER + i);
+#if defined(BK_HAS_GLV)
             if (j > 0 && prod > 0) {
                 CHECK_EX(secp256k1_ecmult_const_xonly(&out_x, &group[j].x, NULL, &sc, 1) == 1,
                          "ex ecmult_const_xonly ok", j * EXHAUSTIVE_TEST_ORDER + i);
                 CHECK_EX(secp256k1_fe_equal(&out_x, &group[prod].x),
                          "ex ecmult_const_xonly eq", j * EXHAUSTIVE_TEST_ORDER + i);
             }
+#else
+            (void)out_x;
+#endif
         }
     }
 
@@ -499,8 +525,10 @@ static void ex_test_ecdh(const BK_CONTEXT *ctx, const secp256k1_ge *group) {
 #ifdef ENABLE_MODULE_SCHNORRSIG
 #if BK_CURVE == 383
 #define BK_EX_SCHNORR_EP_INIT BK383_SCHNORRSIG_EXTRAPARAMS_INIT
-#else
+#elif BK_CURVE == 511
 #define BK_EX_SCHNORR_EP_INIT BK511_SCHNORRSIG_EXTRAPARAMS_INIT
+#else
+#define BK_EX_SCHNORR_EP_INIT SATP521D1_SCHNORRSIG_EXTRAPARAMS_INIT
 #endif
 static void ex_test_schnorrsig(const BK_CONTEXT *ctx) {
     int d, k;
@@ -799,11 +827,11 @@ int main(void) {
     BK_FN(context_destroy)(ctx);
 
     if (failures) {
-        fprintf(stderr, "BK%d (EXHAUSTIVE_TEST_ORDER=%d): %d tests FAILED\n",
-                BK_CURVE, EXHAUSTIVE_TEST_ORDER, failures);
+        fprintf(stderr, "%s (EXHAUSTIVE_TEST_ORDER=%d): %d tests FAILED\n",
+                BK_NAME, EXHAUSTIVE_TEST_ORDER, failures);
         return EXIT_FAILURE;
     }
-    printf("BK%d (EXHAUSTIVE_TEST_ORDER=%d): all exhaustive order tests passed\n",
-           BK_CURVE, EXHAUSTIVE_TEST_ORDER);
+    printf("%s (EXHAUSTIVE_TEST_ORDER=%d): all exhaustive order tests passed\n",
+           BK_NAME, EXHAUSTIVE_TEST_ORDER);
     return EXIT_SUCCESS;
 }

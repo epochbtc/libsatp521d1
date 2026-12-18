@@ -27,7 +27,7 @@ static void run_modinv_ctime_tests(void) {
     for (i = 0; i < BK_FE_BYTES; i++) {
         buf[i] = (unsigned char)(i + 65);
     }
-    buf[0] &= 0x3f;
+    buf[0] &= (unsigned char)(0x7f >> BK_SPARE_BITS);
     ok = secp256k1_fe_set_bytes_limit(&a, buf);
     CHECK(ok);
 
@@ -99,8 +99,8 @@ static void run_field_scalar_ctime_tests(void) {
         buf[i] = (unsigned char)(i + 17);
         buf2[i] = (unsigned char)(255 - i);
     }
-    buf[0] &= 0x3f;
-    buf2[0] &= 0x3f;
+    buf[0] &= (unsigned char)(0x7f >> BK_SPARE_BITS);
+    buf2[0] &= (unsigned char)(0x7f >> BK_SPARE_BITS);
 
     /* Constant-time field parsing (set_bytes_limit and set_bytes_mod),
      * including inputs with top bit set (>= p). */
@@ -153,7 +153,11 @@ static void run_field_scalar_ctime_tests(void) {
     low = secp256k1_scalar_shr_int(&r, 7);
     SECP256K1_CHECKMEM_DEFINE(&low, sizeof(low));
     secp256k1_scalar_inverse(&r, &a);
+#if defined(BK_HAS_GLV)
     secp256k1_scalar_split_lambda(&r1, &r2, &a);
+#else
+    secp256k1_scalar_split_half(&r1, &r2, &a);
+#endif
     SECP256K1_CHECKMEM_DEFINE(&a, sizeof(a));
     SECP256K1_CHECKMEM_DEFINE(&r, sizeof(r));
     SECP256K1_CHECKMEM_DEFINE(&r1, sizeof(r1));
@@ -185,7 +189,7 @@ static void run_ecmult_ctime_tests(void) {
     for (i = 0; i < BK_FE_BYTES; i++) {
         buf[i] = (unsigned char)(i + 31);
     }
-    buf[0] &= 0x3f;
+    buf[0] &= (unsigned char)(0x7f >> BK_SPARE_BITS);
     secp256k1_scalar_set_bytes(&k, buf, NULL);
     secp256k1_scalar_set_int(&zero, 0);
 
@@ -232,6 +236,7 @@ static void run_ecmult_ctime_tests(void) {
     SECP256K1_CHECKMEM_DEFINE(&rj, sizeof(rj));
     CHECK(secp256k1_gej_is_infinity(&rj));
 
+#if defined(BK_HAS_GLV)
     /* Constant-time ecmult_const_xonly with public n/d and secret nonzero scalar. */
     secp256k1_fe_set_int(&d, 23);
     secp256k1_fe_mul(&d, &d, &secp256k1_const_beta);
@@ -258,6 +263,10 @@ static void run_ecmult_ctime_tests(void) {
         secp256k1_ge_set_gej_var(&refge, &refj);
         CHECK(secp256k1_fe_equal(&rx, &refge.x));
     }
+#else
+    (void)ok; (void)rx; (void)num; (void)d;
+    SECP256K1_CHECKMEM_DEFINE(&k, sizeof(k));
+#endif
 
     secp256k1_ecmult_gen_context_clear(&gen_ctx);
 }
@@ -293,8 +302,8 @@ static void run_api_ctime_tests(void) {
         tweak_src[i] = (unsigned char)(i + 17);
         msg[i] = (unsigned char)(i + 101);
     }
-    key_src[0] &= 0x3f;
-    tweak_src[0] &= 0x3f;
+    key_src[0] &= (unsigned char)(0x7f >> BK_SPARE_BITS);
+    tweak_src[0] &= (unsigned char)(0x7f >> BK_SPARE_BITS);
     for (i = 0; i < 32; i++) {
         seed[i] = (unsigned char)(i + 7);
         extra[i] = (unsigned char)(i + 41);
@@ -476,7 +485,7 @@ static int ctime_schnorr_nonce_full(
     for (i = 0; i < BK_L; i++) {
         nonce[i] = (unsigned char)(i + 17);
     }
-    nonce[0] &= 0x3f;
+    nonce[0] &= (unsigned char)(0x7f >> BK_SPARE_BITS);
     SECP256K1_CHECKMEM_UNDEFINE(nonce, BK_L);
     return 1;
 }
@@ -541,8 +550,8 @@ static void run_extrakeys_schnorrsig_ctime_tests(void) {
         key_src[i] = (unsigned char)(i + 53);
         tweak[i] = (unsigned char)(i + 29);
     }
-    key_src[0] &= 0x3f;
-    tweak[0] &= 0x3f;
+    key_src[0] &= (unsigned char)(0x7f >> BK_SPARE_BITS);
+    tweak[0] &= (unsigned char)(0x7f >> BK_SPARE_BITS);
 
     /* keypair_create: valid, zero, and overflow (>= n) secret keys */
     memcpy(key_work, key_src, sizeof(key_work));
@@ -710,12 +719,12 @@ static void run_ecdh_recovery_ctime_tests(void) {
     for (i = 0; i < BK_L; i++) {
         key_src[i] = (unsigned char)(i + 73);
     }
-    key_src[0] &= 0x3f;
+    key_src[0] &= (unsigned char)(0x7f >> BK_SPARE_BITS);
 
 #ifdef ENABLE_MODULE_ECDH
     {
         BK_PUBKEY pub;
-        unsigned char out[32];
+        unsigned char out[64];
 
         CHECK(BK_FN(ec_pubkey_create)(ctx, &pub, key_src) == 1);
 
@@ -824,7 +833,7 @@ static void run_musig_ctime_tests(void) {
         key_src[i] = (unsigned char)(i + 83);
         sr_src[i] = (unsigned char)(i + 47);
     }
-    key_src[0] &= 0x3f;
+    key_src[0] &= (unsigned char)(0x7f >> BK_SPARE_BITS);
     for (i = 0; i < 32; i++) {
         msg[i] = (unsigned char)(i + 19);
         extra_src[i] = (unsigned char)(i + 97);
@@ -943,7 +952,7 @@ static void run_ellswift_ctime_tests(void) {
     for (i = 0; i < BK_L; i++) {
         key_src[i] = (unsigned char)(i + 91);
     }
-    key_src[0] &= 0x3f;
+    key_src[0] &= (unsigned char)(0x7f >> BK_SPARE_BITS);
     for (i = 0; i < 32; i++) {
         aux_src[i] = (unsigned char)(i + 23);
     }
@@ -1069,10 +1078,10 @@ static void run_silentpayments_ctime_tests(void) {
         scan2_sk[i] = (unsigned char)(i + 97);
         spend_sk[i] = (unsigned char)(i + 109);
     }
-    sender_sk_src[0] &= 0x3f;
-    scan_sk_src[0] &= 0x3f;
-    scan2_sk[0] &= 0x3f;
-    spend_sk[0] &= 0x3f;
+    sender_sk_src[0] &= (unsigned char)(0x7f >> BK_SPARE_BITS);
+    scan_sk_src[0] &= (unsigned char)(0x7f >> BK_SPARE_BITS);
+    scan2_sk[0] &= (unsigned char)(0x7f >> BK_SPARE_BITS);
+    spend_sk[0] &= (unsigned char)(0x7f >> BK_SPARE_BITS);
     for (i = 0; i < 36; i++) {
         outpoint36[i] = (unsigned char)(i * 7 + 1);
     }
@@ -1206,6 +1215,6 @@ int main(void) {
     run_musig_ctime_tests();
     run_ellswift_ctime_tests();
     run_silentpayments_ctime_tests();
-    printf("bk%d: ctime tests passed\n", BK_CURVE);
+    printf("%s: ctime tests passed\n", BK_NAME);
     return EXIT_SUCCESS;
 }
