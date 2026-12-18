@@ -7,7 +7,7 @@
 #ifndef SECP256K1_ECMULT_GEN_H
 #define SECP256K1_ECMULT_GEN_H
 
-#include "bk_curve.h"
+#include "curve.h"
 #include "hash.h"
 #include "scalar.h"
 #include "group.h"
@@ -17,7 +17,7 @@
  * - COMB_BLOCKS is the number of blocks the input is split into. Each
  *   has a corresponding table.
  * - COMB_TEETH is the number of bits simultaneously covered by one table.
- * - COMB_RANGE is the number of bits in supported scalars (BK_SC_BITS).
+ * - COMB_RANGE is the number of bits in supported scalars (SATP_SC_BITS).
  *
  * The comb's spacing (COMB_SPACING), or the distance between the teeth,
  * is defined as ceil(COMB_RANGE / (COMB_BLOCKS * COMB_TEETH)). Each block covers
@@ -67,17 +67,17 @@
 #    error "COMB_RANGE != ceil(log2(EXHAUSTIVE_TEST_ORDER+1))"
 #  endif
 #else
-#  define COMB_RANGE BK_SC_BITS
+#  define COMB_RANGE SATP_SC_BITS
 /* The default gives COMB_SPACING = 4 (3 doublings): (22, 6) -> 704 points
  * (~99 KiB table; 22 * 6 * 4 = 528 >= 521).
  * Only the default config is committed in src/precomputed_ecmult_gen_satp521d1.c;
  * overriding COMB_BLOCKS/COMB_TEETH requires running `make precompute-ecmult-gen`
  * with matching CFLAGS. */
 #  ifndef COMB_BLOCKS
-#    if BK_CURVE == 521
+#    if SATP_CURVE == 521
 #      define COMB_BLOCKS 22
 #    else
-#      error "ecmult_gen.h needs BK_CURVE 521"
+#      error "ecmult_gen.h needs SATP_CURVE 521"
 #    endif
 #    ifdef DEBUG_CONFIG
 #      pragma message DEBUG_CONFIG_MSG("COMB_BLOCKS undefined, assuming default value")

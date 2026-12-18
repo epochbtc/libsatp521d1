@@ -3,8 +3,8 @@
  * file COPYING or https://www.opensource.org/licenses/mit-license.php.*
  ***********************************************************************/
 
-#ifndef BK_BENCH_TIMER_H
-#define BK_BENCH_TIMER_H
+#ifndef SATP_BENCH_TIMER_H
+#define SATP_BENCH_TIMER_H
 
 #if !defined(_WIN32) && !defined(_POSIX_C_SOURCE)
 #define _POSIX_C_SOURCE 200809L

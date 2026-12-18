@@ -5,7 +5,7 @@
 
 /* Field micro-benchmark for one implementation. Compiled once per variant:
  *   -DBENCH_UPSTREAM          upstream libsecp256k1 field_5x52 (secp256k1/src)
- *   -DBK_CURVE=256|521        the generic field at that curve's layout
+ *   -DSATP_CURVE=256|521        the generic field at that curve's layout
  * and exports bench_fe_<BENCH_TAG>(). */
 
 #include "bench_timer.h"
@@ -15,9 +15,9 @@
 #define FE_BYTES 32
 #define FE_SET(r, b) secp256k1_fe_set_b32_limit(r, b)
 #else
-#include "bk_curve.h"
+#include "curve.h"
 #include "field_impl.h"
-#define FE_BYTES BK_FE_BYTES
+#define FE_BYTES SATP_FE_BYTES
 #define FE_SET(r, b) secp256k1_fe_set_bytes_limit(r, b)
 #endif
 
@@ -54,12 +54,12 @@ void CAT(bench_fe_, BENCH_TAG)(struct fe_bench_result *out, int iters) {
     }
     out->sqr_ns = best;
 
-#if !defined(BENCH_UPSTREAM) && defined(BK_FE_HAS_MUL_LOW)
+#if !defined(BENCH_UPSTREAM) && defined(SATP_FE_HAS_MUL_LOW)
     out->has_mul_low = 1;
     best = 1e30;
     for (rep = 0; rep < 5; rep++) {
         t0 = bench_now_ns();
-        for (i = 0; i < iters; i++) bk_fe_mul_low(&x, &x, &y);
+        for (i = 0; i < iters; i++) satp_fe_mul_low(&x, &x, &y);
         best = bench_min(best, (double)(bench_now_ns() - t0) / iters);
     }
     out->mul_low_ns = best;
@@ -68,12 +68,12 @@ void CAT(bench_fe_, BENCH_TAG)(struct fe_bench_result *out, int iters) {
     out->mul_low_ns = 0.0;
 #endif
 
-#if !defined(BENCH_UPSTREAM) && defined(BK_FE_HAS_SQR_LOW)
+#if !defined(BENCH_UPSTREAM) && defined(SATP_FE_HAS_SQR_LOW)
     out->has_sqr_low = 1;
     best = 1e30;
     for (rep = 0; rep < 5; rep++) {
         t0 = bench_now_ns();
-        for (i = 0; i < iters; i++) bk_fe_sqr_low(&x, &x);
+        for (i = 0; i < iters; i++) satp_fe_sqr_low(&x, &x);
         best = bench_min(best, (double)(bench_now_ns() - t0) / iters);
     }
     out->sqr_low_ns = best;

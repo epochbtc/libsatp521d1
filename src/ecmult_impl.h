@@ -30,14 +30,14 @@
 /* Window for the per-call tables of the non-generator point: the scalars are
  * full 521-bit ones (there is no endomorphism to halve them), and with Co-Z
  * table generation (4M+2S per entry) window 6 is the best. */
-#  if BK_CURVE == 521
+#  if SATP_CURVE == 521
 #    define WINDOW_A 6
 #  else
 #    define WINDOW_A 5
 #  endif
 #endif
 
-#define WNAF_BITS BK_SC_BITS
+#define WNAF_BITS SATP_SC_BITS
 #define WNAF_SIZE_BITS(bits, w) CEIL_DIV(bits, w)
 #define WNAF_SIZE(w) WNAF_SIZE_BITS(WNAF_BITS, w)
 
@@ -82,7 +82,7 @@ static void secp256k1_ecmult_odd_multiples_table(size_t n, secp256k1_ge *pre_a, 
         secp256k1_fe_mul(&zacc, &a->z, &a->y); /* Z_0 = Y1*Z1 (1) */
     }
     secp256k1_fe_sqr(&s, &a->y);           /* S = Y1^2 (1) */
-    bk_gej_double_l(&l, a);                /* L = (3/2)*X1^2 [+ (a/2)*Z1^4] (2) */
+    satp_gej_double_l(&l, a);                /* L = (3/2)*X1^2 [+ (a/2)*Z1^4] (2) */
     secp256k1_fe_mul(&t, &s, &a->x);       /* T = X1*Y1^2 (1) */
     secp256k1_fe_sqr(&dx, &l);             /* L^2 (1) */
     secp256k1_fe_sqr(&s, &s);              /* S' = Y1^4 (1) */
@@ -164,7 +164,7 @@ SECP256K1_INLINE static void secp256k1_ecmult_table_get_ge_storage(secp256k1_ge 
  *  with the following guarantees:
  *  - each wnaf[i] is either 0, or an odd integer between -(1<<(w-1) - 1) and (1<<(w-1) - 1)
  *  - two non-zero entries in wnaf are separated by at least w-1 zeroes.
- *  - the number of set values in wnaf is returned. This number is at most 64*BK_SC_WORDS, and at most one more
+ *  - the number of set values in wnaf is returned. This number is at most 64*SATP_SC_WORDS, and at most one more
  *    than the number of bits in the (absolute value) of the input.
  */
 static int secp256k1_ecmult_wnaf(int *wnaf, int len, const secp256k1_scalar *a, int w) {
@@ -175,7 +175,7 @@ static int secp256k1_ecmult_wnaf(int *wnaf, int len, const secp256k1_scalar *a, 
     int carry = 0;
 
     VERIFY_CHECK(wnaf != NULL);
-    VERIFY_CHECK(0 <= len && len <= 64 * BK_SC_WORDS);
+    VERIFY_CHECK(0 <= len && len <= 64 * SATP_SC_WORDS);
     VERIFY_CHECK(a != NULL);
     VERIFY_CHECK(2 <= w && w <= 31);
 
@@ -184,7 +184,7 @@ static int secp256k1_ecmult_wnaf(int *wnaf, int len, const secp256k1_scalar *a, 
     }
 
     s = *a;
-    if (secp256k1_scalar_get_bits_limb32(&s, BK_SC_BITS - 1, 1)) {
+    if (secp256k1_scalar_get_bits_limb32(&s, SATP_SC_BITS - 1, 1)) {
         secp256k1_scalar_negate(&s, &s);
         sign = -1;
     }
@@ -219,7 +219,7 @@ static int secp256k1_ecmult_wnaf(int *wnaf, int len, const secp256k1_scalar *a, 
 
         VERIFY_CHECK(carry == 0);
 
-        while (verify_bit < 64 * BK_SC_WORDS) {
+        while (verify_bit < 64 * SATP_SC_WORDS) {
             VERIFY_CHECK(secp256k1_scalar_get_bits_limb32(&s, verify_bit, 1) == 0);
             verify_bit++;
         }
@@ -237,14 +237,14 @@ static int secp256k1_ecmult_wnaf_small(int8_t *wnaf, int len, const secp256k1_sc
     int carry = 0;
 
     VERIFY_CHECK(wnaf != NULL);
-    VERIFY_CHECK(0 <= len && len <= 64 * BK_SC_WORDS);
+    VERIFY_CHECK(0 <= len && len <= 64 * SATP_SC_WORDS);
     VERIFY_CHECK(a != NULL);
     VERIFY_CHECK(2 <= w && w <= 8);
 
     memset(wnaf, 0, (size_t)len);
 
     s = *a;
-    if (secp256k1_scalar_get_bits_limb32(&s, BK_SC_BITS - 1, 1)) {
+    if (secp256k1_scalar_get_bits_limb32(&s, SATP_SC_BITS - 1, 1)) {
         secp256k1_scalar_negate(&s, &s);
         sign = -1;
     }
@@ -278,7 +278,7 @@ static int secp256k1_ecmult_wnaf_small(int8_t *wnaf, int len, const secp256k1_sc
 
         VERIFY_CHECK(carry == 0);
 
-        while (verify_bit < 64 * BK_SC_WORDS) {
+        while (verify_bit < 64 * SATP_SC_WORDS) {
             VERIFY_CHECK(secp256k1_scalar_get_bits_limb32(&s, verify_bit, 1) == 0);
             verify_bit++;
         }
@@ -289,7 +289,7 @@ static int secp256k1_ecmult_wnaf_small(int8_t *wnaf, int len, const secp256k1_sc
 
 
 struct secp256k1_strauss_point_state {
-    int8_t wnaf_na[BK_WNAF_LEN];
+    int8_t wnaf_na[SATP_WNAF_LEN];
     int bits_na;
 };
 
@@ -314,8 +314,8 @@ struct secp256k1_strauss_state {
 static void secp256k1_ecmult_strauss_wnaf(const struct secp256k1_strauss_state *state, secp256k1_gej *r, size_t num, const secp256k1_gej *a, const secp256k1_scalar *na, const secp256k1_scalar *ng) {
     secp256k1_ge tmpa;
     secp256k1_fe Z;
-    int wnaf_ng_lo[BK_WNAF_G_LEN];
-    int wnaf_ng_hi[BK_WNAF_G_LEN];
+    int wnaf_ng_lo[SATP_WNAF_G_LEN];
+    int wnaf_ng_hi[SATP_WNAF_G_LEN];
     int bits_ng_lo = 0, bits_ng_hi = 0;
     int i;
     int bits = 0;
@@ -329,8 +329,8 @@ static void secp256k1_ecmult_strauss_wnaf(const struct secp256k1_strauss_state *
         if (secp256k1_scalar_is_zero(&na[np]) || secp256k1_gej_is_infinity(&a[np])) {
             continue;
         }
-        state->ps[no].bits_na = secp256k1_ecmult_wnaf_small(state->ps[no].wnaf_na, BK_WNAF_LEN, &na[np], WINDOW_A);
-        VERIFY_CHECK(state->ps[no].bits_na <= BK_WNAF_LEN);
+        state->ps[no].bits_na = secp256k1_ecmult_wnaf_small(state->ps[no].wnaf_na, SATP_WNAF_LEN, &na[np], WINDOW_A);
+        VERIFY_CHECK(state->ps[no].bits_na <= SATP_WNAF_LEN);
         if (state->ps[no].bits_na > bits) {
             bits = state->ps[no].bits_na;
         }
@@ -361,8 +361,8 @@ static void secp256k1_ecmult_strauss_wnaf(const struct secp256k1_strauss_state *
     if (ng) {
         secp256k1_scalar ng_lo, ng_hi;
         secp256k1_scalar_split_half(&ng_lo, &ng_hi, ng);
-        bits_ng_lo = secp256k1_ecmult_wnaf(wnaf_ng_lo, BK_WNAF_G_LEN, &ng_lo, WINDOW_G);
-        bits_ng_hi = secp256k1_ecmult_wnaf(wnaf_ng_hi, BK_WNAF_G_LEN, &ng_hi, WINDOW_G);
+        bits_ng_lo = secp256k1_ecmult_wnaf(wnaf_ng_lo, SATP_WNAF_G_LEN, &ng_lo, WINDOW_G);
+        bits_ng_hi = secp256k1_ecmult_wnaf(wnaf_ng_hi, SATP_WNAF_G_LEN, &ng_hi, WINDOW_G);
         if (bits_ng_lo > bits) bits = bits_ng_lo;
         if (bits_ng_hi > bits) bits = bits_ng_hi;
     }
@@ -381,11 +381,11 @@ static void secp256k1_ecmult_strauss_wnaf(const struct secp256k1_strauss_state *
             }
         }
         if (i < bits_ng_lo && (n = wnaf_ng_lo[i])) {
-            secp256k1_ecmult_table_get_ge_storage(&tmpa, bk_pre_g, n, WINDOW_G);
+            secp256k1_ecmult_table_get_ge_storage(&tmpa, satp_pre_g, n, WINDOW_G);
             secp256k1_gej_add_ge_var(r, r, &tmpa, NULL);
         }
         if (i < bits_ng_hi && (n = wnaf_ng_hi[i])) {
-            secp256k1_ecmult_table_get_ge_storage(&tmpa, bk_pre_g_split, n, WINDOW_G);
+            secp256k1_ecmult_table_get_ge_storage(&tmpa, satp_pre_g_split, n, WINDOW_G);
             secp256k1_gej_add_ge_var(r, r, &tmpa, NULL);
         }
     }
@@ -672,14 +672,14 @@ static size_t secp256k1_pippenger_bucket_window_inv(int bucket_window) {
 }
 
 /* No endomorphism: one Pippenger entry per input point, with its full scalar. */
-#define BK_PIPPENGER_ENTRIES_PER_POINT 1
+#define SATP_PIPPENGER_ENTRIES_PER_POINT 1
 
 /**
  * Returns the scratch size required for a given number of points (excluding
  * base point G) without considering alignment.
  */
 static size_t secp256k1_pippenger_scratch_size(size_t n_points, int bucket_window) {
-    size_t entries = BK_PIPPENGER_ENTRIES_PER_POINT * (n_points + 1);
+    size_t entries = SATP_PIPPENGER_ENTRIES_PER_POINT * (n_points + 1);
     size_t entry_size = sizeof(secp256k1_ge) + sizeof(secp256k1_scalar) + sizeof(struct secp256k1_pippenger_point_state) + ((size_t)WNAF_SIZE(bucket_window + 1) + 1) * sizeof(int);
     return (sizeof(secp256k1_gej) << bucket_window) + sizeof(struct secp256k1_pippenger_state) + entries * entry_size;
 }
@@ -688,7 +688,7 @@ static int secp256k1_ecmult_pippenger_batch(const secp256k1_callback *error_call
     const size_t scratch_checkpoint = secp256k1_scratch_checkpoint(error_callback, scratch);
     /* Use n+1 when calculating batch sizes. The reason for +1 is that we add
      * the G scalar to the list of other scalars. */
-    size_t entries = BK_PIPPENGER_ENTRIES_PER_POINT * (n_points + 1);
+    size_t entries = SATP_PIPPENGER_ENTRIES_PER_POINT * (n_points + 1);
     secp256k1_ge *points;
     secp256k1_scalar *scalars;
     secp256k1_gej *buckets;
@@ -764,7 +764,7 @@ static size_t secp256k1_pippenger_max_points(const secp256k1_callback *error_cal
         size_t space_overhead;
         size_t entry_size = sizeof(secp256k1_ge) + sizeof(secp256k1_scalar) + sizeof(struct secp256k1_pippenger_point_state) + ((size_t)WNAF_SIZE(bucket_window + 1) + 1) * sizeof(int);
 
-        entry_size = BK_PIPPENGER_ENTRIES_PER_POINT * entry_size;
+        entry_size = SATP_PIPPENGER_ENTRIES_PER_POINT * entry_size;
         space_overhead = (sizeof(secp256k1_gej) << bucket_window) + entry_size + sizeof(struct secp256k1_pippenger_state);
         if (space_overhead > max_alloc) {
             break;

@@ -15,8 +15,8 @@ import subprocess
 import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-BK_DIR = os.path.dirname(HERE)
-INC_DIR = os.path.join(BK_DIR, "include")
+ROOT_DIR = os.path.dirname(HERE)
+INC_DIR = os.path.join(ROOT_DIR, "include")
 
 SUFFIXES = [
     ".h",

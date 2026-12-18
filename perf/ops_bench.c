@@ -53,7 +53,7 @@ static void fill(unsigned char *b, size_t n, unsigned int seed) {
 } while (0)
 
 /* L is the scalar size, M the ECDSA message size. */
-#define DEFINE_BK_BENCH(PFX, UPFX, L, M) \
+#define DEFINE_CURVE_BENCH(PFX, UPFX, L, M) \
 static int bench_##PFX(double *out, int iters, int rounds) { \
     PFX##_context *ctx = PFX##_context_create(UPFX##_CONTEXT_NONE); \
     static unsigned char sk[NKEYS][L], msg[NKEYS][M], sig[NKEYS][2 * L], ssig[NKEYS][2 * L], sh[64]; \
@@ -85,7 +85,7 @@ static int bench_##PFX(double *out, int iters, int rounds) { \
     return ok; \
 }
 
-DEFINE_BK_BENCH(satp521d1, SATP521D1, 66, 64)
+DEFINE_CURVE_BENCH(satp521d1, SATP521D1, 66, 64)
 
 static int bench_secp256k1(double *out, int iters, int rounds) {
     secp256k1_context *ctx = secp256k1_context_create(SECP256K1_CONTEXT_NONE);

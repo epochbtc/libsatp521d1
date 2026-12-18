@@ -43,28 +43,28 @@ static void secp256k1_modinv64_mul_62(secp256k1_modinv64_signed62 *r, const secp
     secp256k1_int128 c, d;
     int i;
     secp256k1_i128_from_i64(&c, 0);
-    for (i = 0; i < BK_MODINV64_LIMBS - 1; ++i) {
+    for (i = 0; i < SATP_MODINV64_LIMBS - 1; ++i) {
         if (i < alen) secp256k1_i128_accum_mul(&c, a->v[i], factor);
         r->v[i] = secp256k1_i128_to_u64(&c) & M62; secp256k1_i128_rshift(&c, 62);
     }
-    if (BK_MODINV64_LIMBS - 1 < alen) secp256k1_i128_accum_mul(&c, a->v[BK_MODINV64_LIMBS - 1], factor);
+    if (SATP_MODINV64_LIMBS - 1 < alen) secp256k1_i128_accum_mul(&c, a->v[SATP_MODINV64_LIMBS - 1], factor);
     secp256k1_i128_from_i64(&d, secp256k1_i128_to_i64(&c));
     VERIFY_CHECK(secp256k1_i128_eq_var(&c, &d));
-    r->v[BK_MODINV64_LIMBS - 1] = secp256k1_i128_to_i64(&c);
+    r->v[SATP_MODINV64_LIMBS - 1] = secp256k1_i128_to_i64(&c);
 }
 
-/* Return -1 for a<b*factor, 0 for a==b*factor, 1 for a>b*factor. A has alen limbs; b has BK_MODINV64_LIMBS. */
+/* Return -1 for a<b*factor, 0 for a==b*factor, 1 for a>b*factor. A has alen limbs; b has SATP_MODINV64_LIMBS. */
 static int secp256k1_modinv64_mul_cmp_62(const secp256k1_modinv64_signed62 *a, int alen, const secp256k1_modinv64_signed62 *b, int64_t factor) {
     int i;
     secp256k1_modinv64_signed62 am, bm;
     secp256k1_modinv64_mul_62(&am, a, alen, 1); /* Normalize all but the top limb of a. */
-    secp256k1_modinv64_mul_62(&bm, b, BK_MODINV64_LIMBS, factor);
-    for (i = 0; i < BK_MODINV64_LIMBS - 1; ++i) {
+    secp256k1_modinv64_mul_62(&bm, b, SATP_MODINV64_LIMBS, factor);
+    for (i = 0; i < SATP_MODINV64_LIMBS - 1; ++i) {
         /* Verify that all but the top limb of a and b are normalized. */
         VERIFY_CHECK(am.v[i] >> 62 == 0);
         VERIFY_CHECK(bm.v[i] >> 62 == 0);
     }
-    for (i = BK_MODINV64_LIMBS - 1; i >= 0; --i) {
+    for (i = SATP_MODINV64_LIMBS - 1; i >= 0; --i) {
         if (am.v[i] < bm.v[i]) return -1;
         if (am.v[i] > bm.v[i]) return 1;
     }
@@ -87,50 +87,50 @@ static int secp256k1_modinv64_det_check_pow2(const secp256k1_modinv64_trans2x2 *
  * [0,2^62). */
 static void secp256k1_modinv64_normalize_62(secp256k1_modinv64_signed62 *r, int64_t sign, const secp256k1_modinv64_modinfo *modinfo) {
     const int64_t M62 = (int64_t)(UINT64_MAX >> 2);
-    int64_t t[BK_MODINV64_LIMBS];
+    int64_t t[SATP_MODINV64_LIMBS];
     int64_t cond_negate;
     volatile int64_t cond_add, vcond_negate;
     int i;
 
 #ifdef VERIFY
     /* Verify that all limbs are in range (-2^62,2^62). */
-    for (i = 0; i < BK_MODINV64_LIMBS; ++i) {
+    for (i = 0; i < SATP_MODINV64_LIMBS; ++i) {
         VERIFY_CHECK(r->v[i] >= -M62);
         VERIFY_CHECK(r->v[i] <= M62);
     }
-    VERIFY_CHECK(secp256k1_modinv64_mul_cmp_62(r, BK_MODINV64_LIMBS, &modinfo->modulus, -2) > 0); /* r > -2*modulus */
-    VERIFY_CHECK(secp256k1_modinv64_mul_cmp_62(r, BK_MODINV64_LIMBS, &modinfo->modulus, 1) < 0); /* r < modulus */
+    VERIFY_CHECK(secp256k1_modinv64_mul_cmp_62(r, SATP_MODINV64_LIMBS, &modinfo->modulus, -2) > 0); /* r > -2*modulus */
+    VERIFY_CHECK(secp256k1_modinv64_mul_cmp_62(r, SATP_MODINV64_LIMBS, &modinfo->modulus, 1) < 0); /* r < modulus */
 #endif
-    for (i = 0; i < BK_MODINV64_LIMBS; ++i) t[i] = r->v[i];
+    for (i = 0; i < SATP_MODINV64_LIMBS; ++i) t[i] = r->v[i];
 
     /* In a first step, add the modulus if the input is negative, and then negate if requested.
      * This brings r from range (-2*modulus,modulus) to range (-modulus,modulus). As all input
      * limbs are in range (-2^62,2^62), this cannot overflow an int64_t. Note that the right
      * shifts below are signed sign-extending shifts (see assumptions.h for tests that that is
      * indeed the behavior of the right shift operator). */
-    cond_add = t[BK_MODINV64_LIMBS - 1] >> 63;
-    for (i = 0; i < BK_MODINV64_LIMBS; ++i) t[i] += modinfo->modulus.v[i] & cond_add;
+    cond_add = t[SATP_MODINV64_LIMBS - 1] >> 63;
+    for (i = 0; i < SATP_MODINV64_LIMBS; ++i) t[i] += modinfo->modulus.v[i] & cond_add;
     vcond_negate = sign >> 63;
     /* Unsequenced reads to volatile variables are UB, so copy to a non-volatile variable first. */
     cond_negate = vcond_negate;
-    for (i = 0; i < BK_MODINV64_LIMBS; ++i) t[i] = (t[i] ^ cond_negate) - cond_negate;
+    for (i = 0; i < SATP_MODINV64_LIMBS; ++i) t[i] = (t[i] ^ cond_negate) - cond_negate;
     /* Propagate the top bits, to bring limbs back to range (-2^62,2^62). */
-    for (i = 0; i < BK_MODINV64_LIMBS - 1; ++i) { t[i + 1] += t[i] >> 62; t[i] &= M62; }
+    for (i = 0; i < SATP_MODINV64_LIMBS - 1; ++i) { t[i + 1] += t[i] >> 62; t[i] &= M62; }
 
     /* In a second step add the modulus again if the result is still negative, bringing
      * r to range [0,modulus). */
-    cond_add = t[BK_MODINV64_LIMBS - 1] >> 63;
-    for (i = 0; i < BK_MODINV64_LIMBS; ++i) t[i] += modinfo->modulus.v[i] & cond_add;
+    cond_add = t[SATP_MODINV64_LIMBS - 1] >> 63;
+    for (i = 0; i < SATP_MODINV64_LIMBS; ++i) t[i] += modinfo->modulus.v[i] & cond_add;
     /* And propagate again. */
-    for (i = 0; i < BK_MODINV64_LIMBS - 1; ++i) { t[i + 1] += t[i] >> 62; t[i] &= M62; }
+    for (i = 0; i < SATP_MODINV64_LIMBS - 1; ++i) { t[i + 1] += t[i] >> 62; t[i] &= M62; }
 
-    for (i = 0; i < BK_MODINV64_LIMBS; ++i) {
+    for (i = 0; i < SATP_MODINV64_LIMBS; ++i) {
         r->v[i] = t[i];
         VERIFY_CHECK(t[i] >> 62 == 0);
     }
     secp256k1_memclear_explicit(t, sizeof(t));
-    VERIFY_CHECK(secp256k1_modinv64_mul_cmp_62(r, BK_MODINV64_LIMBS, &modinfo->modulus, 0) >= 0); /* r >= 0 */
-    VERIFY_CHECK(secp256k1_modinv64_mul_cmp_62(r, BK_MODINV64_LIMBS, &modinfo->modulus, 1) < 0); /* r < modulus */
+    VERIFY_CHECK(secp256k1_modinv64_mul_cmp_62(r, SATP_MODINV64_LIMBS, &modinfo->modulus, 0) >= 0); /* r >= 0 */
+    VERIFY_CHECK(secp256k1_modinv64_mul_cmp_62(r, SATP_MODINV64_LIMBS, &modinfo->modulus, 1) < 0); /* r < modulus */
 }
 
 /* Compute the transition matrix and zeta for 59 divsteps (where zeta=-(delta+1/2)).
@@ -187,7 +187,7 @@ static int64_t secp256k1_modinv64_divsteps_59(int64_t zeta, uint64_t f0, uint64_
         u <<= 1;
         v <<= 1;
         /* Bounds on zeta that follow from the bounds on iteration count. */
-        VERIFY_CHECK(zeta >= -(BK_MODINV64_CT_ITERS * 59 + 1) && zeta <= (BK_MODINV64_CT_ITERS * 59 + 1));
+        VERIFY_CHECK(zeta >= -(SATP_MODINV64_CT_ITERS * 59 + 1) && zeta <= (SATP_MODINV64_CT_ITERS * 59 + 1));
     }
     /* Return data in t and return value. */
     t->u = (int64_t)u;
@@ -234,7 +234,7 @@ static int64_t secp256k1_modinv64_divsteps_62_var(int64_t eta, uint64_t f0, uint
         VERIFY_CHECK((u * f0 + v * g0) == f << (62 - i));
         VERIFY_CHECK((q * f0 + r * g0) == g << (62 - i));
         /* Bounds on eta that follow from the bounds on iteration count. */
-        VERIFY_CHECK(eta >= -(BK_MODINV64_MAX_ITERS * 62 + 1) && eta <= BK_MODINV64_MAX_ITERS * 62 + 1);
+        VERIFY_CHECK(eta >= -(SATP_MODINV64_MAX_ITERS * 62 + 1) && eta <= SATP_MODINV64_MAX_ITERS * 62 + 1);
         /* If eta is negative, negate it and replace f,g with g,-f. */
         if (eta < 0) {
             uint64_t tmp;
@@ -366,16 +366,16 @@ static void secp256k1_modinv64_update_de_62(secp256k1_modinv64_signed62 *d, secp
     int64_t md, me, sd, se, di, ei;
     secp256k1_int128 cd, ce;
     int i;
-    VERIFY_CHECK(secp256k1_modinv64_mul_cmp_62(d, BK_MODINV64_LIMBS, &modinfo->modulus, -2) > 0); /* d > -2*modulus */
-    VERIFY_CHECK(secp256k1_modinv64_mul_cmp_62(d, BK_MODINV64_LIMBS, &modinfo->modulus, 1) < 0);  /* d <    modulus */
-    VERIFY_CHECK(secp256k1_modinv64_mul_cmp_62(e, BK_MODINV64_LIMBS, &modinfo->modulus, -2) > 0); /* e > -2*modulus */
-    VERIFY_CHECK(secp256k1_modinv64_mul_cmp_62(e, BK_MODINV64_LIMBS, &modinfo->modulus, 1) < 0);  /* e <    modulus */
+    VERIFY_CHECK(secp256k1_modinv64_mul_cmp_62(d, SATP_MODINV64_LIMBS, &modinfo->modulus, -2) > 0); /* d > -2*modulus */
+    VERIFY_CHECK(secp256k1_modinv64_mul_cmp_62(d, SATP_MODINV64_LIMBS, &modinfo->modulus, 1) < 0);  /* d <    modulus */
+    VERIFY_CHECK(secp256k1_modinv64_mul_cmp_62(e, SATP_MODINV64_LIMBS, &modinfo->modulus, -2) > 0); /* e > -2*modulus */
+    VERIFY_CHECK(secp256k1_modinv64_mul_cmp_62(e, SATP_MODINV64_LIMBS, &modinfo->modulus, 1) < 0);  /* e <    modulus */
     VERIFY_CHECK(secp256k1_modinv64_abs(u) <= (((int64_t)1 << 62) - secp256k1_modinv64_abs(v))); /* |u|+|v| <= 2^62 */
     VERIFY_CHECK(secp256k1_modinv64_abs(q) <= (((int64_t)1 << 62) - secp256k1_modinv64_abs(r))); /* |q|+|r| <= 2^62 */
 
     /* [md,me] start as zero; plus [u,q] if d is negative; plus [v,r] if e is negative. */
-    sd = d->v[BK_MODINV64_LIMBS - 1] >> 63;
-    se = e->v[BK_MODINV64_LIMBS - 1] >> 63;
+    sd = d->v[SATP_MODINV64_LIMBS - 1] >> 63;
+    se = e->v[SATP_MODINV64_LIMBS - 1] >> 63;
     md = (u & sd) + (v & se);
     me = (q & sd) + (r & se);
     /* Begin computing t*[d,e]. */
@@ -395,7 +395,7 @@ static void secp256k1_modinv64_update_de_62(secp256k1_modinv64_signed62 *d, secp
     VERIFY_CHECK((secp256k1_i128_to_u64(&cd) & M62) == 0); secp256k1_i128_rshift(&cd, 62);
     VERIFY_CHECK((secp256k1_i128_to_u64(&ce) & M62) == 0); secp256k1_i128_rshift(&ce, 62);
     /* Compute limb i of t*[d,e]+modulus*[md,me], and store it as output limb i-1 (= down shift). */
-    for (i = 1; i < BK_MODINV64_LIMBS; ++i) {
+    for (i = 1; i < SATP_MODINV64_LIMBS; ++i) {
         di = d->v[i];
         ei = e->v[i];
         secp256k1_i128_accum_mul(&cd, u, di);
@@ -408,13 +408,13 @@ static void secp256k1_modinv64_update_de_62(secp256k1_modinv64_signed62 *d, secp
         e->v[i - 1] = secp256k1_i128_to_u64(&ce) & M62; secp256k1_i128_rshift(&ce, 62);
     }
     /* What remains is the top limb of t*[d,e]+modulus*[md,me]. */
-    d->v[BK_MODINV64_LIMBS - 1] = secp256k1_i128_to_i64(&cd);
-    e->v[BK_MODINV64_LIMBS - 1] = secp256k1_i128_to_i64(&ce);
+    d->v[SATP_MODINV64_LIMBS - 1] = secp256k1_i128_to_i64(&cd);
+    e->v[SATP_MODINV64_LIMBS - 1] = secp256k1_i128_to_i64(&ce);
 
-    VERIFY_CHECK(secp256k1_modinv64_mul_cmp_62(d, BK_MODINV64_LIMBS, &modinfo->modulus, -2) > 0); /* d > -2*modulus */
-    VERIFY_CHECK(secp256k1_modinv64_mul_cmp_62(d, BK_MODINV64_LIMBS, &modinfo->modulus, 1) < 0);  /* d <    modulus */
-    VERIFY_CHECK(secp256k1_modinv64_mul_cmp_62(e, BK_MODINV64_LIMBS, &modinfo->modulus, -2) > 0); /* e > -2*modulus */
-    VERIFY_CHECK(secp256k1_modinv64_mul_cmp_62(e, BK_MODINV64_LIMBS, &modinfo->modulus, 1) < 0);  /* e <    modulus */
+    VERIFY_CHECK(secp256k1_modinv64_mul_cmp_62(d, SATP_MODINV64_LIMBS, &modinfo->modulus, -2) > 0); /* d > -2*modulus */
+    VERIFY_CHECK(secp256k1_modinv64_mul_cmp_62(d, SATP_MODINV64_LIMBS, &modinfo->modulus, 1) < 0);  /* d <    modulus */
+    VERIFY_CHECK(secp256k1_modinv64_mul_cmp_62(e, SATP_MODINV64_LIMBS, &modinfo->modulus, -2) > 0); /* e > -2*modulus */
+    VERIFY_CHECK(secp256k1_modinv64_mul_cmp_62(e, SATP_MODINV64_LIMBS, &modinfo->modulus, 1) < 0);  /* e <    modulus */
 }
 
 /* Compute (t/2^62) * [f, g], where t is a transition matrix for 62 divsteps.
@@ -458,7 +458,7 @@ static void secp256k1_modinv64_update_fg_62_var(int len, secp256k1_modinv64_sign
 }
 
 /* Compute (t/2^62) * [f, g], where t is a transition matrix scaled by 2^62.
- * Fixed-length constant-time version over BK_MODINV64_LIMBS limbs. */
+ * Fixed-length constant-time version over SATP_MODINV64_LIMBS limbs. */
 static void secp256k1_modinv64_update_fg_62(secp256k1_modinv64_signed62 *f, secp256k1_modinv64_signed62 *g, const secp256k1_modinv64_trans2x2 *t) {
     const uint64_t M62 = UINT64_MAX >> 2;
     const int64_t u = t->u, v = t->v, q = t->q, r = t->r;
@@ -473,7 +473,7 @@ static void secp256k1_modinv64_update_fg_62(secp256k1_modinv64_signed62 *f, secp
     secp256k1_i128_accum_mul(&cg, r, gi);
     VERIFY_CHECK((secp256k1_i128_to_u64(&cf) & M62) == 0); secp256k1_i128_rshift(&cf, 62);
     VERIFY_CHECK((secp256k1_i128_to_u64(&cg) & M62) == 0); secp256k1_i128_rshift(&cg, 62);
-    for (i = 1; i < BK_MODINV64_LIMBS; ++i) {
+    for (i = 1; i < SATP_MODINV64_LIMBS; ++i) {
         fi = f->v[i];
         gi = g->v[i];
         secp256k1_i128_accum_mul(&cf, u, fi);
@@ -483,8 +483,8 @@ static void secp256k1_modinv64_update_fg_62(secp256k1_modinv64_signed62 *f, secp
         f->v[i - 1] = secp256k1_i128_to_u64(&cf) & M62; secp256k1_i128_rshift(&cf, 62);
         g->v[i - 1] = secp256k1_i128_to_u64(&cg) & M62; secp256k1_i128_rshift(&cg, 62);
     }
-    f->v[BK_MODINV64_LIMBS - 1] = secp256k1_i128_to_i64(&cf);
-    g->v[BK_MODINV64_LIMBS - 1] = secp256k1_i128_to_i64(&cg);
+    f->v[SATP_MODINV64_LIMBS - 1] = secp256k1_i128_to_i64(&cf);
+    g->v[SATP_MODINV64_LIMBS - 1] = secp256k1_i128_to_i64(&cg);
 }
 
 /* Compute the inverse of x modulo modinfo->modulus, and replace x with it (constant time in x). */
@@ -498,33 +498,33 @@ static void secp256k1_modinv64(secp256k1_modinv64_signed62 *x, const secp256k1_m
     int i;
     int64_t zeta = -1; /* zeta = -(delta+1/2); delta starts at 1/2. */
 
-    /* Do BK_MODINV64_CT_ITERS iterations of 59 divsteps each. */
-    for (i = 0; i < BK_MODINV64_CT_ITERS; ++i) {
+    /* Do SATP_MODINV64_CT_ITERS iterations of 59 divsteps each. */
+    for (i = 0; i < SATP_MODINV64_CT_ITERS; ++i) {
         zeta = secp256k1_modinv64_divsteps_59(zeta, (uint64_t)f.v[0], (uint64_t)g.v[0], &t);
         secp256k1_modinv64_update_de_62(&d, &e, &t, modinfo);
-        VERIFY_CHECK(secp256k1_modinv64_mul_cmp_62(&f, BK_MODINV64_LIMBS, &modinfo->modulus, -1) > 0);
-        VERIFY_CHECK(secp256k1_modinv64_mul_cmp_62(&f, BK_MODINV64_LIMBS, &modinfo->modulus, 1) <= 0);
-        VERIFY_CHECK(secp256k1_modinv64_mul_cmp_62(&g, BK_MODINV64_LIMBS, &modinfo->modulus, -1) > 0);
-        VERIFY_CHECK(secp256k1_modinv64_mul_cmp_62(&g, BK_MODINV64_LIMBS, &modinfo->modulus, 1) < 0);
+        VERIFY_CHECK(secp256k1_modinv64_mul_cmp_62(&f, SATP_MODINV64_LIMBS, &modinfo->modulus, -1) > 0);
+        VERIFY_CHECK(secp256k1_modinv64_mul_cmp_62(&f, SATP_MODINV64_LIMBS, &modinfo->modulus, 1) <= 0);
+        VERIFY_CHECK(secp256k1_modinv64_mul_cmp_62(&g, SATP_MODINV64_LIMBS, &modinfo->modulus, -1) > 0);
+        VERIFY_CHECK(secp256k1_modinv64_mul_cmp_62(&g, SATP_MODINV64_LIMBS, &modinfo->modulus, 1) < 0);
 
         secp256k1_modinv64_update_fg_62(&f, &g, &t);
 
-        VERIFY_CHECK(secp256k1_modinv64_mul_cmp_62(&f, BK_MODINV64_LIMBS, &modinfo->modulus, -1) > 0);
-        VERIFY_CHECK(secp256k1_modinv64_mul_cmp_62(&f, BK_MODINV64_LIMBS, &modinfo->modulus, 1) <= 0);
-        VERIFY_CHECK(secp256k1_modinv64_mul_cmp_62(&g, BK_MODINV64_LIMBS, &modinfo->modulus, -1) > 0);
-        VERIFY_CHECK(secp256k1_modinv64_mul_cmp_62(&g, BK_MODINV64_LIMBS, &modinfo->modulus, 1) < 0);
+        VERIFY_CHECK(secp256k1_modinv64_mul_cmp_62(&f, SATP_MODINV64_LIMBS, &modinfo->modulus, -1) > 0);
+        VERIFY_CHECK(secp256k1_modinv64_mul_cmp_62(&f, SATP_MODINV64_LIMBS, &modinfo->modulus, 1) <= 0);
+        VERIFY_CHECK(secp256k1_modinv64_mul_cmp_62(&g, SATP_MODINV64_LIMBS, &modinfo->modulus, -1) > 0);
+        VERIFY_CHECK(secp256k1_modinv64_mul_cmp_62(&g, SATP_MODINV64_LIMBS, &modinfo->modulus, 1) < 0);
     }
 
     /* g == 0 */
-    VERIFY_CHECK(secp256k1_modinv64_mul_cmp_62(&g, BK_MODINV64_LIMBS, &SECP256K1_SIGNED62_ONE, 0) == 0);
+    VERIFY_CHECK(secp256k1_modinv64_mul_cmp_62(&g, SATP_MODINV64_LIMBS, &SECP256K1_SIGNED62_ONE, 0) == 0);
     /* |f| == 1, or (x == 0 and d == 0 and f == modulus) */
-    VERIFY_CHECK(secp256k1_modinv64_mul_cmp_62(&f, BK_MODINV64_LIMBS, &SECP256K1_SIGNED62_ONE, -1) == 0 ||
-                 secp256k1_modinv64_mul_cmp_62(&f, BK_MODINV64_LIMBS, &SECP256K1_SIGNED62_ONE, 1) == 0 ||
-                 (secp256k1_modinv64_mul_cmp_62(x, BK_MODINV64_LIMBS, &SECP256K1_SIGNED62_ONE, 0) == 0 &&
-                  secp256k1_modinv64_mul_cmp_62(&d, BK_MODINV64_LIMBS, &SECP256K1_SIGNED62_ONE, 0) == 0 &&
-                  secp256k1_modinv64_mul_cmp_62(&f, BK_MODINV64_LIMBS, &modinfo->modulus, 1) == 0));
+    VERIFY_CHECK(secp256k1_modinv64_mul_cmp_62(&f, SATP_MODINV64_LIMBS, &SECP256K1_SIGNED62_ONE, -1) == 0 ||
+                 secp256k1_modinv64_mul_cmp_62(&f, SATP_MODINV64_LIMBS, &SECP256K1_SIGNED62_ONE, 1) == 0 ||
+                 (secp256k1_modinv64_mul_cmp_62(x, SATP_MODINV64_LIMBS, &SECP256K1_SIGNED62_ONE, 0) == 0 &&
+                  secp256k1_modinv64_mul_cmp_62(&d, SATP_MODINV64_LIMBS, &SECP256K1_SIGNED62_ONE, 0) == 0 &&
+                  secp256k1_modinv64_mul_cmp_62(&f, SATP_MODINV64_LIMBS, &modinfo->modulus, 1) == 0));
 
-    secp256k1_modinv64_normalize_62(&d, f.v[BK_MODINV64_LIMBS - 1], modinfo);
+    secp256k1_modinv64_normalize_62(&d, f.v[SATP_MODINV64_LIMBS - 1], modinfo);
     *x = d;
     secp256k1_memclear_explicit(&d, sizeof(d));
     secp256k1_memclear_explicit(&e, sizeof(e));
@@ -543,7 +543,7 @@ static void secp256k1_modinv64_var(secp256k1_modinv64_signed62 *x, const secp256
 #ifdef VERIFY
     int i = 0;
 #endif
-    int j, len = BK_MODINV64_LIMBS;
+    int j, len = SATP_MODINV64_LIMBS;
     int64_t eta = -1; /* eta = -delta; delta is initially 1 */
     int64_t cond, fn, gn;
 
@@ -585,7 +585,7 @@ static void secp256k1_modinv64_var(secp256k1_modinv64_signed62 *x, const secp256
             --len;
         }
 
-        VERIFY_CHECK(++i < BK_MODINV64_MAX_ITERS);
+        VERIFY_CHECK(++i < SATP_MODINV64_MAX_ITERS);
         VERIFY_CHECK(secp256k1_modinv64_mul_cmp_62(&f, len, &modinfo->modulus, -1) > 0); /* f > -modulus */
         VERIFY_CHECK(secp256k1_modinv64_mul_cmp_62(&f, len, &modinfo->modulus, 1) <= 0); /* f <= modulus */
         VERIFY_CHECK(secp256k1_modinv64_mul_cmp_62(&g, len, &modinfo->modulus, -1) > 0); /* g > -modulus */
@@ -600,8 +600,8 @@ static void secp256k1_modinv64_var(secp256k1_modinv64_signed62 *x, const secp256
     /* |f| == 1, or (x == 0 and d == 0 and f == modulus) */
     VERIFY_CHECK(secp256k1_modinv64_mul_cmp_62(&f, len, &SECP256K1_SIGNED62_ONE, -1) == 0 ||
                  secp256k1_modinv64_mul_cmp_62(&f, len, &SECP256K1_SIGNED62_ONE, 1) == 0 ||
-                 (secp256k1_modinv64_mul_cmp_62(x, BK_MODINV64_LIMBS, &SECP256K1_SIGNED62_ONE, 0) == 0 &&
-                  secp256k1_modinv64_mul_cmp_62(&d, BK_MODINV64_LIMBS, &SECP256K1_SIGNED62_ONE, 0) == 0 &&
+                 (secp256k1_modinv64_mul_cmp_62(x, SATP_MODINV64_LIMBS, &SECP256K1_SIGNED62_ONE, 0) == 0 &&
+                  secp256k1_modinv64_mul_cmp_62(&d, SATP_MODINV64_LIMBS, &SECP256K1_SIGNED62_ONE, 0) == 0 &&
                   secp256k1_modinv64_mul_cmp_62(&f, len, &modinfo->modulus, 1) == 0));
 
     /* Optionally negate d, normalize to [0,modulus), and return it. */
@@ -609,13 +609,13 @@ static void secp256k1_modinv64_var(secp256k1_modinv64_signed62 *x, const secp256
     *x = d;
 }
 
-/* Do up to BK_JACOBI64_ITERATIONS of 62 posdivsteps each until f=1.
+/* Do up to SATP_JACOBI64_ITERATIONS of 62 posdivsteps each until f=1.
  * In VERIFY mode use a lower number of iterations near the median (~3*bits/62),
  * so the fallback path is regularly exercised during testing. */
 #ifdef VERIFY
-#define BK_JACOBI64_ITERATIONS ((3 * BK_FE_K) / 62)
+#define SATP_JACOBI64_ITERATIONS ((3 * SATP_FE_K) / 62)
 #else
-#define BK_JACOBI64_ITERATIONS (2 * BK_MODINV64_MAX_ITERS + 1)
+#define SATP_JACOBI64_ITERATIONS (2 * SATP_MODINV64_MAX_ITERS + 1)
 #endif
 
 /* Compute the Jacobi symbol of x modulo modinfo->modulus (variable time). gcd(x,modulus) must be 1. */
@@ -623,7 +623,7 @@ static int secp256k1_jacobi64_maybe_var(const secp256k1_modinv64_signed62 *x, co
     /* Start with f=modulus, g=x, eta=-1. */
     secp256k1_modinv64_signed62 f = modinfo->modulus;
     secp256k1_modinv64_signed62 g = *x;
-    int j, len = BK_MODINV64_LIMBS;
+    int j, len = SATP_MODINV64_LIMBS;
     int64_t eta = -1; /* eta = -delta; delta is initially 1 */
     int64_t cond, fn, gn;
     int jac = 0;
@@ -633,7 +633,7 @@ static int secp256k1_jacobi64_maybe_var(const secp256k1_modinv64_signed62 *x, co
     {
         int64_t nonzero = 0;
         /* The input limbs must all be non-negative, and x cannot be 0. */
-        for (j = 0; j < BK_MODINV64_LIMBS; ++j) {
+        for (j = 0; j < SATP_MODINV64_LIMBS; ++j) {
             VERIFY_CHECK(g.v[j] >= 0);
             nonzero |= g.v[j];
         }
@@ -641,7 +641,7 @@ static int secp256k1_jacobi64_maybe_var(const secp256k1_modinv64_signed62 *x, co
     }
 #endif
 
-    for (count = 0; count < BK_JACOBI64_ITERATIONS; ++count) {
+    for (count = 0; count < SATP_JACOBI64_ITERATIONS; ++count) {
         /* Compute transition matrix and new eta after 62 posdivsteps. */
         secp256k1_modinv64_trans2x2 t;
         eta = secp256k1_modinv64_posdivsteps_62_var(eta, (uint64_t)f.v[0] | ((uint64_t)f.v[1] << 62), (uint64_t)g.v[0] | ((uint64_t)g.v[1] << 62), &t, &jac);

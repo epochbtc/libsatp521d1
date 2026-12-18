@@ -31,15 +31,15 @@ All scalar hashes use paired tagged SHA-512 hashes (matching
 `>= n` (same rejection rule as BIP 352, adapted to full xy keys and `L`-byte
 paired tagged hashes; rejection probability `< 2^-260`):
 
-- **Inputs hash**: base tag `BK_NAME "/SilentPayments/Inputs"`, message
+- **Inputs hash**: base tag `SATP_NAME "/SilentPayments/Inputs"`, message
   `outpoint_smallest36 || ser_compressed(A_sum)`.
-- **Output tweak `t_k`**: base tag `BK_NAME "/SilentPayments/SharedSecret"`,
+- **Output tweak `t_k`**: base tag `SATP_NAME "/SilentPayments/SharedSecret"`,
   message `ser_compressed(shared_secret) || be32(k)` (where `shared_secret` is
   the `L`-byte compressed point).
-- **Label tweak for integer `m`**: base tag `BK_NAME "/SilentPayments/Label"`,
+- **Label tweak for integer `m`**: base tag `SATP_NAME "/SilentPayments/Label"`,
   message `scan_secret_key (L bytes) || be32(m)`.
 
-where `BK_NAME` is `"SATP521D1"` and `ser_compressed(P)` is the
+where `SATP_NAME` is `"SATP521D1"` and `ser_compressed(P)` is the
 `L`-byte compressed point serialization.
 
 ## Spending found outputs

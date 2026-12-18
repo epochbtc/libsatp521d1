@@ -45,7 +45,7 @@ benchmark, see [BENCHMARKING.md](BENCHMARKING.md).
 | Path | What |
 |------|------|
 | `src/satp521d1.c`, `src/precomputed_ecmult*_satp521d1.c` | The library translation unit and its precomputed generator and comb tables (hidden visibility via `SECP256K1_LOCAL_VAR`, all internal functions static) |
-| `src/bk_impl.h`, `src/eckey_impl.h`, `src/ecdsa_impl.h`, `src/hash512*.h`, `src/scratch*.h` | Core library, key serialization, ECDSA, SHA-512 / HMAC-SHA512 / RFC 6979, and scratch allocator |
+| `src/satp521d1_impl.h`, `src/eckey_impl.h`, `src/ecdsa_impl.h`, `src/hash512*.h`, `src/scratch*.h` | Core library, key serialization, ECDSA, SHA-512 / HMAC-SHA512 / RFC 6979, and scratch allocator |
 | `src/modules/{ecdh,recovery,extrakeys,schnorrsig,musig,silentpayments}/` | Optional modules matching upstream `libsecp256k1` |
 | `src/field_nxr*.h` | Generic 64-bit radix-2^R field with N limbs: 9x58 for satp521d1, and 5x52 for checking against secp256k1 |
 | `src/field_nxr32*.h` | Portable 32-bit (`SECP256K1_WIDEMUL_INT64`) field fallback: 21x25 for satp521d1, 10x26 for secp256k1 |
@@ -61,7 +61,7 @@ benchmark, see [BENCHMARKING.md](BENCHMARKING.md).
 | `doc/` | The curve specification and module notes |
 | `perf/` | Benchmarks |
 
-The code paths for curves with a GLV endomorphism (`BK_HAS_GLV`) and `a = 0`
+The code paths for curves with a GLV endomorphism (`SATP_HAS_GLV`) and `a = 0`
 are kept from libbkcurves but are not compiled for satp521d1.
 
 ## Security, packaging, and footprint notes
@@ -94,7 +94,7 @@ make clean && make CFLAGS="-O2 -DUSE_FORCE_WIDEMUL_INT64" check
 
 ```sh
 python3 tools/gen_curve.py      # src/curves/{satp521d1,secp256k1}*.h
-python3 tools/gen_exhaustive_groups.py  # src/curves/bk_exhaustive_groups.h
+python3 tools/gen_exhaustive_groups.py  # src/curves/exhaustive_groups.h
 python3 tools/gen_testdata.py   # src/testdata/{satp521d1,secp256k1}.h
 python3 tools/gen_sigdata.py    # src/testdata/satp521d1_sigs.h
 python3 tools/gen_moduledata.py # src/testdata/satp521d1_modules.h

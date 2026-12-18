@@ -11,7 +11,7 @@
 extern "C" {
 #endif
 
-#include "bk_curve.h"
+#include "curve.h"
 #include "ecmult.h"
 #include "group.h"
 #include "util_local_visibility.h"
@@ -28,18 +28,18 @@ extern "C" {
 #  else
 #    error "No known WINDOW_G for the specified exhaustive test group order."
 #  endif
-static secp256k1_ge_storage bk_pre_g[ECMULT_TABLE_SIZE(WINDOW_G)];
-static secp256k1_ge_storage bk_pre_g_split[ECMULT_TABLE_SIZE(WINDOW_G)];
+static secp256k1_ge_storage satp_pre_g[ECMULT_TABLE_SIZE(WINDOW_G)];
+static secp256k1_ge_storage satp_pre_g_split[ECMULT_TABLE_SIZE(WINDOW_G)];
 #else
 #  define WINDOW_G ECMULT_WINDOW_SIZE
-#  if BK_CURVE == 521
-#    define bk_pre_g satp521d1_pre_g
-#    define bk_pre_g_split satp521d1_pre_g_split
+#  if SATP_CURVE == 521
+#    define satp_pre_g satp521d1_pre_g
+#    define satp_pre_g_split satp521d1_pre_g_split
 #  else
-#    error "precomputed_ecmult.h needs BK_CURVE 521"
+#    error "precomputed_ecmult.h needs SATP_CURVE 521"
 #  endif
-SECP256K1_LOCAL_VAR const secp256k1_ge_storage bk_pre_g[ECMULT_TABLE_SIZE(WINDOW_G)];
-SECP256K1_LOCAL_VAR const secp256k1_ge_storage bk_pre_g_split[ECMULT_TABLE_SIZE(WINDOW_G)];
+SECP256K1_LOCAL_VAR const secp256k1_ge_storage satp_pre_g[ECMULT_TABLE_SIZE(WINDOW_G)];
+SECP256K1_LOCAL_VAR const secp256k1_ge_storage satp_pre_g_split[ECMULT_TABLE_SIZE(WINDOW_G)];
 #endif /* defined(EXHAUSTIVE_TEST_ORDER) */
 
 #ifdef __cplusplus

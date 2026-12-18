@@ -9,7 +9,7 @@
 
 #include "util.h"
 #include "scalar.h"
-#include "curves/bk_exhaustive_groups.h"
+#include "curves/exhaustive_groups.h"
 
 #include <string.h>
 
@@ -80,7 +80,7 @@ static void secp256k1_scalar_set_bytes(secp256k1_scalar *r, const unsigned char 
     int i;
     int over = 0;
     uint32_t acc = 0;
-    for (i = 0; i < BK_FE_BYTES; i++) {
+    for (i = 0; i < SATP_FE_BYTES; i++) {
         acc = (acc * 256U) + b[i];
         if (acc >= EXHAUSTIVE_TEST_ORDER) {
             over = 1;
@@ -102,11 +102,11 @@ static int secp256k1_scalar_set_bytes_seckey(secp256k1_scalar *r, const unsigned
 
 static void secp256k1_scalar_get_bytes(unsigned char *bin, const secp256k1_scalar *a) {
     SECP256K1_SCALAR_VERIFY(a);
-    memset(bin, 0, BK_FE_BYTES);
-    bin[BK_FE_BYTES - 4] = (unsigned char)((*a) >> 24);
-    bin[BK_FE_BYTES - 3] = (unsigned char)((*a) >> 16);
-    bin[BK_FE_BYTES - 2] = (unsigned char)((*a) >> 8);
-    bin[BK_FE_BYTES - 1] = (unsigned char)(*a);
+    memset(bin, 0, SATP_FE_BYTES);
+    bin[SATP_FE_BYTES - 4] = (unsigned char)((*a) >> 24);
+    bin[SATP_FE_BYTES - 3] = (unsigned char)((*a) >> 16);
+    bin[SATP_FE_BYTES - 2] = (unsigned char)((*a) >> 8);
+    bin[SATP_FE_BYTES - 1] = (unsigned char)(*a);
 }
 
 SECP256K1_INLINE static int secp256k1_scalar_is_zero(const secp256k1_scalar *a) {
@@ -206,11 +206,11 @@ static SECP256K1_INLINE void secp256k1_scalar_cmov(secp256k1_scalar *r, const se
 static void secp256k1_scalar_split_half(secp256k1_scalar *r1, secp256k1_scalar *r2, const secp256k1_scalar *k) {
     SECP256K1_SCALAR_VERIFY(k);
     {
-        /* Non-trivial split r1 + r2 * 2^BK_SC_SPLIT_G == k (mod order), so the
+        /* Non-trivial split r1 + r2 * 2^SATP_SC_SPLIT_G == k (mod order), so the
          * Strauss code also uses its 2^SPLIT_G * G table. */
         uint32_t t = 1;
         int i;
-        for (i = 0; i < BK_SC_SPLIT_G; i++) {
+        for (i = 0; i < SATP_SC_SPLIT_G; i++) {
             t = (2 * t) % EXHAUSTIVE_TEST_ORDER;
         }
         *r2 = (*k + 3U) % EXHAUSTIVE_TEST_ORDER;

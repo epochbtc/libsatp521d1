@@ -33,14 +33,14 @@ static void secp256k1_ecmult_compute_table(secp256k1_ge_storage *table, int wind
     }
 }
 
-/* Like secp256k1_ecmult_compute_table, for both gen and gen * 2^BK_SC_SPLIT_G. */
+/* Like secp256k1_ecmult_compute_table, for both gen and gen * 2^SATP_SC_SPLIT_G. */
 static void secp256k1_ecmult_compute_two_tables(secp256k1_ge_storage *table, secp256k1_ge_storage *table_split, int window_g, const secp256k1_ge *gen) {
     secp256k1_gej gj;
     int i;
 
     secp256k1_gej_set_ge(&gj, gen);
     secp256k1_ecmult_compute_table(table, window_g, &gj);
-    for (i = 0; i < BK_SC_SPLIT_G; ++i) {
+    for (i = 0; i < SATP_SC_SPLIT_G; ++i) {
         secp256k1_gej_double_var(&gj, &gj, NULL);
     }
     secp256k1_ecmult_compute_table(table_split, window_g, &gj);

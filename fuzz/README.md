@@ -9,7 +9,7 @@ parsers, protocols, and differential invariants of `satp521d1`.
 |--------|----------|
 | `fuzz_ecdsa_der.c` | DER, compact, and recoverable ECDSA parsing, normalization, round-trips, recovery, and verification |
 | `fuzz_pubkey.c` | Pubkey parsing (compressed/uncompressed/hybrid), serialization, negation, combination, tweaking, keypair ops, and ECDH symmetry |
-| `fuzz_schnorr_diff.c` | Differential Schnorr verification: the library's verifier against a separate 2D reference (`bk_schnorr_verify_2d`) |
+| `fuzz_schnorr_diff.c` | Differential Schnorr verification: the library's verifier against a separate 2D reference (`satp_schnorr_verify_2d`) |
 | `fuzz_musig.c` | MuSig2 parsers (`pubnonce`, `aggnonce`, `partial_sig`) and 2–3 signer KeyAgg/Nonce/PartialSign/Agg flows |
 | `fuzz_silentpayments.c` | Silent Payments label parsing, tampered `prevouts_summary` non-aborting rejection, and sender/recipient/label flows |
 | `fuzz_arith_diff.c` | Bit-for-bit differential `int128` vs `int64` field and scalar arithmetic bytecode evaluator |

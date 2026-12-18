@@ -4,7 +4,7 @@
  ***********************************************************************/
 
 /* Times key decoding and Schnorr verification for one bk curve
- * (-DBK_CURVE=383|511|521) on the signatures from tools/gen_sigdata.py.
+ * (-DSATP_CURVE=383|511|521) on the signatures from tools/gen_sigdata.py.
  * Links against the curve's object; uses only the public API. */
 
 #include "bench_timer.h"

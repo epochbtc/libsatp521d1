@@ -8,7 +8,7 @@
 #define SECP256K1_MODINV64_H
 
 #include "util.h"
-#include "bk_curve.h"
+#include "curve.h"
 
 #ifndef SECP256K1_WIDEMUL_INT128
 #error "modinv64 requires 128-bit wide multiplication support"
@@ -16,14 +16,14 @@
 
 /* A signed 62-bit limb representation of integers.
  *
- * Its value is sum(v[i] * 2^(62*i), i=0..BK_MODINV64_LIMBS-1). */
+ * Its value is sum(v[i] * 2^(62*i), i=0..SATP_MODINV64_LIMBS-1). */
 typedef struct {
-    int64_t v[BK_MODINV64_LIMBS];
+    int64_t v[SATP_MODINV64_LIMBS];
 } secp256k1_modinv64_signed62;
 
 typedef struct {
-    /* The modulus in signed62 notation; must be odd and < 2^BK_FE_K (as
-     * BK_MODINV64_CT_ITERS is calibrated for bit length <= BK_FE_K). */
+    /* The modulus in signed62 notation; must be odd and < 2^SATP_FE_K (as
+     * SATP_MODINV64_CT_ITERS is calibrated for bit length <= SATP_FE_K). */
     secp256k1_modinv64_signed62 modulus;
 
     /* modulus^{-1} mod 2^62 */

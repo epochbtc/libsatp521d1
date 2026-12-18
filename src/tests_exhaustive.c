@@ -18,7 +18,7 @@
  * (Strauss, Pippenger, equal/distinct points, scratch == NULL), and every
  * public module over a 17-element algebraic boundary scalar basis
  * (0, +-1..+-5, +-2^261, +-2^520, (n-1)/2, (n+1)/2), plus bit-boundary
- * scalars 2^b and 2^b - 1 (b = 0..BK_SC_BITS) on the real curve.
+ * scalars 2^b and 2^b - 1 (b = 0..SATP_SC_BITS) on the real curve.
  */
 
 #ifdef EXHAUSTIVE_TEST_ORDER
@@ -29,7 +29,7 @@
 #include <stdlib.h>
 #include <string.h>
 
-#include "bk_impl.h"
+#include "satp521d1_impl.h"
 
 static int failures = 0;
 
@@ -48,13 +48,13 @@ static void check_fail(const char *msg, int idx, int line) {
     } \
 } while (0)
 
-#if BK_CURVE == 521
+#if SATP_CURVE == 521
 #define EXHAUSTIVE_SUBGROUP_ORDER 199
 #else
 #define EXHAUSTIVE_SUBGROUP_ORDER 19
 #endif
 
-#if BK_CURVE == 521
+#if SATP_CURVE == 521
 /* y^2 = x^3 - 3x + 168 over 2^521 - 1 (same a as satp521d1, other b): a point
  * of prime order 199 (doc/satp521d1.md). The group law never reads b, so
  * all 199 x 199 sums exercise the a = -3 formulas, including doublings. */
@@ -76,13 +76,13 @@ static const unsigned char exhaustive_gy_bytes[66] = {
     0x87, 0x97, 0x42, 0x98, 0xed, 0xab
 };
 #else
-#error "tests_exhaustive requires BK_CURVE 521"
+#error "tests_exhaustive requires SATP_CURVE 521"
 #endif
 
 static void make_deterministic_fe(secp256k1_fe *r, unsigned int seed) {
-    unsigned char buf[BK_L];
+    unsigned char buf[SATP_L];
     size_t i;
-    for (i = 0; i < BK_L; i++) {
+    for (i = 0; i < SATP_L; i++) {
         buf[i] = (unsigned char)((seed * 73U + (unsigned int)i * 31U + 17U) & 0xffU);
     }
     buf[0] &= 0x3f;
@@ -209,7 +209,7 @@ static void test_exhaustive_subgroup(int rescale_z) {
         secp256k1_gej tmpj, cmovj;
         secp256k1_ge tmpg;
         secp256k1_fe rzr, expected_z, zinv;
-        unsigned char buf[2 * BK_L];
+        unsigned char buf[2 * SATP_L];
         int dbl = (2 * i) % EXHAUSTIVE_SUBGROUP_ORDER;
         int other = (i + 1) % EXHAUSTIVE_SUBGROUP_ORDER;
 
@@ -325,25 +325,25 @@ static int ex_multi_cb(secp256k1_scalar *sc, secp256k1_ge *pt, size_t idx, void 
     return 1;
 }
 
-static void build_basis(const BK_CONTEXT *ctx, secp256k1_scalar *basis_s, secp256k1_ge *basis_p, secp256k1_gej *basis_pj) {
+static void build_basis(const SATP_CONTEXT *ctx, secp256k1_scalar *basis_s, secp256k1_ge *basis_p, secp256k1_gej *basis_pj) {
     secp256k1_scalar s_split, s_top, one, half;
     int i;
 
     /* Slots 11..14 hold 2^261, -2^261 (the generator table split), 2^520 and
      * -2^520. */
     secp256k1_scalar_set_int(&s_split, 0);
-    secp256k1_scalar_cadd_bit(&s_split, BK_SC_SPLIT_G, 1);
+    secp256k1_scalar_cadd_bit(&s_split, SATP_SC_SPLIT_G, 1);
     secp256k1_scalar_set_int(&s_top, 0);
-    secp256k1_scalar_cadd_bit(&s_top, BK_SC_BITS - 1, 1);
+    secp256k1_scalar_cadd_bit(&s_top, SATP_SC_BITS - 1, 1);
     secp256k1_scalar_set_int(&one, 1);
     /* (n - 1) / 2 = -1/2 mod n; compute by halving -1 = n - 1. */
     secp256k1_scalar_negate(&half, &one);
     {
-        unsigned char hb[BK_L];
+        unsigned char hb[SATP_L];
         unsigned int carry = 0;
         size_t b;
         secp256k1_scalar_get_bytes(hb, &half);
-        for (b = 0; b < BK_L; b++) {
+        for (b = 0; b < SATP_L; b++) {
             unsigned int next_carry = hb[b] & 1U;
             hb[b] = (unsigned char)((hb[b] >> 1) | (carry << 7));
             carry = next_carry;
@@ -377,12 +377,12 @@ static void build_basis(const BK_CONTEXT *ctx, secp256k1_scalar *basis_s, secp25
     {
         secp256k1_gej d;
         secp256k1_gej_set_ge(&d, &secp256k1_ge_const_g);
-        for (i = 0; i < BK_SC_SPLIT_G; i++) secp256k1_gej_double_var(&d, &d, NULL);
+        for (i = 0; i < SATP_SC_SPLIT_G; i++) secp256k1_gej_double_var(&d, &d, NULL);
         CHECK_EX(secp256k1_gej_eq_ge_var(&d, &basis_p[11]), "basis[11] == 2^261*G", 0);
     }
 }
 
-static void test_exhaustive_real_ecmult(const BK_CONTEXT *ctx, const secp256k1_scalar *basis_s, const secp256k1_ge *basis_p, const secp256k1_gej *basis_pj) {
+static void test_exhaustive_real_ecmult(const SATP_CONTEXT *ctx, const secp256k1_scalar *basis_s, const secp256k1_ge *basis_p, const secp256k1_gej *basis_pj) {
     secp256k1_scratch *scratch;
     int i, j, k;
 
@@ -523,7 +523,7 @@ static void test_exhaustive_real_ecmult(const BK_CONTEXT *ctx, const secp256k1_s
         secp256k1_scratch_destroy(&ctx->error_callback, scratch);
     }
 
-    /* 4. Bit-boundary scalars 2^b and 2^b - 1 (b = 0..BK_SC_BITS) across
+    /* 4. Bit-boundary scalars 2^b and 2^b - 1 (b = 0..SATP_SC_BITS) across
      *    ecmult_gen, ecmult_const, ecmult_const_xonly, and ecmult. */
     {
         secp256k1_gej acc_pow, g_j, neg_g;
@@ -536,7 +536,7 @@ static void test_exhaustive_real_ecmult(const BK_CONTEXT *ctx, const secp256k1_s
         secp256k1_gej_neg(&neg_g, &g_j);
         acc_pow = g_j;
 
-        for (b = 0; b <= BK_SC_BITS; b++) {
+        for (b = 0; b <= SATP_SC_BITS; b++) {
             secp256k1_ge gen_pow, gen_pm1;
             secp256k1_gej exp_pm1, resj, exp_sum;
             secp256k1_fe x_out;
@@ -576,7 +576,7 @@ static int ex_ecdsa_nonce_fixed(unsigned char *nonce, const unsigned char *msg, 
     if (attempt > 0) {
         return 0;
     }
-    memcpy(nonce, data, BK_L);
+    memcpy(nonce, data, SATP_L);
     return 1;
 }
 
@@ -585,76 +585,76 @@ static int ex_schnorr_nonce_fixed(unsigned char *nonce, const unsigned char *msg
                                   const unsigned char *key, const unsigned char *pk,
                                   const unsigned char *algo, size_t algolen, void *data) {
     (void)msg; (void)msglen; (void)key; (void)pk; (void)algo; (void)algolen;
-    memcpy(nonce, data, BK_L);
+    memcpy(nonce, data, SATP_L);
     return 1;
 }
 #endif
 
-static void test_exhaustive_modules(const BK_CONTEXT *ctx, const secp256k1_scalar *basis_s, const secp256k1_ge *basis_p) {
-    unsigned char msg32[32], aux32[32], msg_hash[BK_L];
+static void test_exhaustive_modules(const SATP_CONTEXT *ctx, const secp256k1_scalar *basis_s, const secp256k1_ge *basis_p) {
+    unsigned char msg32[32], aux32[32], msg_hash[SATP_L];
     int i, j;
 
     for (i = 0; i < 32; i++) {
         msg32[i] = (unsigned char)(i * 17 + 3);
         aux32[i] = (unsigned char)(i * 29 + 7);
     }
-    for (i = 0; i < BK_L; i++) {
+    for (i = 0; i < SATP_L; i++) {
         msg_hash[i] = (unsigned char)(i * 23 + 5);
     }
     (void)msg32;
     (void)aux32;
 
     for (i = 1; i < EX_BASIS_N; i++) {
-        unsigned char sk[BK_L], comp[BK_L], uncomp[2 * BK_L + 1];
+        unsigned char sk[SATP_L], comp[SATP_L], uncomp[2 * SATP_L + 1];
         size_t comp_len = sizeof(comp), uncomp_len = sizeof(uncomp);
-        BK_PUBKEY pk, pk_p1, pk_p2, pk_neg;
-        BK_ECDSA_SIGNATURE sig;
+        SATP_PUBKEY pk, pk_p1, pk_p2, pk_neg;
+        SATP_ECDSA_SIGNATURE sig;
         secp256k1_ge pk_loaded;
 
         secp256k1_scalar_get_bytes(sk, &basis_s[i]);
-        CHECK_EX(BK_FN(ec_seckey_verify)(ctx, sk) == 1, "ex mod sk verify", i);
-        CHECK_EX(BK_FN(ec_pubkey_create)(ctx, &pk, sk) == 1, "ex mod pk create", i);
+        CHECK_EX(SATP_FN(ec_seckey_verify)(ctx, sk) == 1, "ex mod sk verify", i);
+        CHECK_EX(SATP_FN(ec_pubkey_create)(ctx, &pk, sk) == 1, "ex mod pk create", i);
         CHECK_EX(secp256k1_pubkey_load(ctx, &pk_loaded, &pk) == 1 && secp256k1_ge_eq_var(&pk_loaded, &basis_p[i]), "ex mod pk load eq", i);
-        CHECK_EX(BK_FN(ec_pubkey_serialize)(ctx, comp, &comp_len, &pk, BK_EC_COMPRESSED) == 1 && comp_len == BK_L, "ex mod ser comp", i);
-        CHECK_EX(BK_FN(ec_pubkey_serialize)(ctx, uncomp, &uncomp_len, &pk, BK_EC_UNCOMPRESSED) == 1 && uncomp_len == 2 * BK_L + 1, "ex mod ser uncomp", i);
-        CHECK_EX(BK_FN(ec_pubkey_parse)(ctx, &pk_p1, comp, comp_len) == 1 && BK_FN(ec_pubkey_cmp)(ctx, &pk, &pk_p1) == 0, "ex mod parse comp", i);
-        CHECK_EX(BK_FN(ec_pubkey_parse)(ctx, &pk_p2, uncomp, uncomp_len) == 1 && BK_FN(ec_pubkey_cmp)(ctx, &pk, &pk_p2) == 0, "ex mod parse uncomp", i);
+        CHECK_EX(SATP_FN(ec_pubkey_serialize)(ctx, comp, &comp_len, &pk, SATP_EC_COMPRESSED) == 1 && comp_len == SATP_L, "ex mod ser comp", i);
+        CHECK_EX(SATP_FN(ec_pubkey_serialize)(ctx, uncomp, &uncomp_len, &pk, SATP_EC_UNCOMPRESSED) == 1 && uncomp_len == 2 * SATP_L + 1, "ex mod ser uncomp", i);
+        CHECK_EX(SATP_FN(ec_pubkey_parse)(ctx, &pk_p1, comp, comp_len) == 1 && SATP_FN(ec_pubkey_cmp)(ctx, &pk, &pk_p1) == 0, "ex mod parse comp", i);
+        CHECK_EX(SATP_FN(ec_pubkey_parse)(ctx, &pk_p2, uncomp, uncomp_len) == 1 && SATP_FN(ec_pubkey_cmp)(ctx, &pk, &pk_p2) == 0, "ex mod parse uncomp", i);
 
         /* P + (-P) == O rejected by ec_pubkey_combine. */
         pk_neg = pk;
-        CHECK_EX(BK_FN(ec_pubkey_negate)(ctx, &pk_neg) == 1, "ex mod negate", i);
+        CHECK_EX(SATP_FN(ec_pubkey_negate)(ctx, &pk_neg) == 1, "ex mod negate", i);
         {
-            const BK_PUBKEY *pair[2];
-            BK_PUBKEY sum;
+            const SATP_PUBKEY *pair[2];
+            SATP_PUBKEY sum;
             pair[0] = &pk; pair[1] = &pk_neg;
-            CHECK_EX(BK_FN(ec_pubkey_combine)(ctx, &sum, pair, 2) == 0, "ex mod P+(-P)=O", i);
+            CHECK_EX(SATP_FN(ec_pubkey_combine)(ctx, &sum, pair, 2) == 0, "ex mod P+(-P)=O", i);
         }
 
         /* ECDSA sign + verify. */
-        CHECK_EX(BK_FN(ecdsa_sign)(ctx, &sig, msg_hash, sk, NULL, NULL) == 1, "ex mod ecdsa sign", i);
-        CHECK_EX(BK_FN(ecdsa_verify)(ctx, &sig, msg_hash, &pk) == 1, "ex mod ecdsa verify", i);
+        CHECK_EX(SATP_FN(ecdsa_sign)(ctx, &sig, msg_hash, sk, NULL, NULL) == 1, "ex mod ecdsa sign", i);
+        CHECK_EX(SATP_FN(ecdsa_verify)(ctx, &sig, msg_hash, &pk) == 1, "ex mod ecdsa verify", i);
 
 #ifdef ENABLE_MODULE_RECOVERY
         {
-            BK_ECDSA_RECOVERABLE_SIGNATURE rsig;
-            BK_PUBKEY rec_pk;
-            CHECK_EX(BK_FN(ecdsa_sign_recoverable)(ctx, &rsig, msg_hash, sk, NULL, NULL) == 1, "ex mod rec sign", i);
-            CHECK_EX(BK_FN(ecdsa_recover)(ctx, &rec_pk, &rsig, msg_hash) == 1, "ex mod rec recover", i);
-            CHECK_EX(BK_FN(ec_pubkey_cmp)(ctx, &rec_pk, &pk) == 0, "ex mod rec pk eq", i);
+            SATP_ECDSA_RECOVERABLE_SIGNATURE rsig;
+            SATP_PUBKEY rec_pk;
+            CHECK_EX(SATP_FN(ecdsa_sign_recoverable)(ctx, &rsig, msg_hash, sk, NULL, NULL) == 1, "ex mod rec sign", i);
+            CHECK_EX(SATP_FN(ecdsa_recover)(ctx, &rec_pk, &rsig, msg_hash) == 1, "ex mod rec recover", i);
+            CHECK_EX(SATP_FN(ec_pubkey_cmp)(ctx, &rec_pk, &pk) == 0, "ex mod rec pk eq", i);
         }
 #endif
 
 #ifdef ENABLE_MODULE_EXTRAKEYS
         {
-            BK_KEYPAIR kp;
-            BK_PUBKEY kp_pk;
-            CHECK_EX(BK_FN(keypair_create)(ctx, &kp, sk) == 1, "ex mod kp create", i);
-            CHECK_EX(BK_FN(keypair_pub)(ctx, &kp_pk, &kp) == 1 && BK_FN(ec_pubkey_cmp)(ctx, &kp_pk, &pk) == 0, "ex mod kp pub", i);
+            SATP_KEYPAIR kp;
+            SATP_PUBKEY kp_pk;
+            CHECK_EX(SATP_FN(keypair_create)(ctx, &kp, sk) == 1, "ex mod kp create", i);
+            CHECK_EX(SATP_FN(keypair_pub)(ctx, &kp_pk, &kp) == 1 && SATP_FN(ec_pubkey_cmp)(ctx, &kp_pk, &pk) == 0, "ex mod kp pub", i);
 #ifdef ENABLE_MODULE_SCHNORRSIG
             {
-                unsigned char ssig[2 * BK_L];
-                CHECK_EX(BK_FN(schnorrsig_sign32)(ctx, ssig, msg32, &kp, aux32) == 1, "ex mod schnorr sign", i);
-                CHECK_EX(BK_FN(schnorrsig_verify)(ctx, ssig, msg32, 32, &pk) == 1, "ex mod schnorr verify", i);
+                unsigned char ssig[2 * SATP_L];
+                CHECK_EX(SATP_FN(schnorrsig_sign32)(ctx, ssig, msg32, &kp, aux32) == 1, "ex mod schnorr sign", i);
+                CHECK_EX(SATP_FN(schnorrsig_verify)(ctx, ssig, msg32, 32, &pk) == 1, "ex mod schnorr verify", i);
             }
 #endif
         }
@@ -667,20 +667,20 @@ static void test_exhaustive_modules(const BK_CONTEXT *ctx, const secp256k1_scala
         static const int pair_idx[4] = { 1, 6, 11, 15 }; /* 1, -1, 2^261, (n-1)/2 */
         for (i = 0; i < 4; i++) {
             for (j = i + 1; j < 4; j++) {
-                unsigned char ski[BK_L], skj[BK_L];
-                BK_PUBKEY pki, pkj;
+                unsigned char ski[SATP_L], skj[SATP_L];
+                SATP_PUBKEY pki, pkj;
                 secp256k1_scalar_get_bytes(ski, &basis_s[pair_idx[i]]);
                 secp256k1_scalar_get_bytes(skj, &basis_s[pair_idx[j]]);
-                CHECK_EX(BK_FN(ec_pubkey_create)(ctx, &pki, ski) == 1, "ex pair pki", i * 10 + j);
-                CHECK_EX(BK_FN(ec_pubkey_create)(ctx, &pkj, skj) == 1, "ex pair pkj", i * 10 + j);
+                CHECK_EX(SATP_FN(ec_pubkey_create)(ctx, &pki, ski) == 1, "ex pair pki", i * 10 + j);
+                CHECK_EX(SATP_FN(ec_pubkey_create)(ctx, &pkj, skj) == 1, "ex pair pkj", i * 10 + j);
 
 #ifdef ENABLE_MODULE_ECDH
                 {
                     unsigned char s1[64], s2[64];
                     memset(s1, 0, sizeof(s1));
                     memset(s2, 0, sizeof(s2));
-                    CHECK_EX(BK_FN(ecdh)(ctx, s1, &pkj, ski, NULL, NULL) == 1, "ex pair ecdh1", i * 10 + j);
-                    CHECK_EX(BK_FN(ecdh)(ctx, s2, &pki, skj, NULL, NULL) == 1, "ex pair ecdh2", i * 10 + j);
+                    CHECK_EX(SATP_FN(ecdh)(ctx, s1, &pkj, ski, NULL, NULL) == 1, "ex pair ecdh1", i * 10 + j);
+                    CHECK_EX(SATP_FN(ecdh)(ctx, s2, &pki, skj, NULL, NULL) == 1, "ex pair ecdh2", i * 10 + j);
                     CHECK_EX(memcmp(s1, s2, sizeof(s1)) == 0, "ex pair ecdh eq", i * 10 + j);
                 }
 #endif
@@ -688,33 +688,33 @@ static void test_exhaustive_modules(const BK_CONTEXT *ctx, const secp256k1_scala
 
 #if defined(ENABLE_MODULE_MUSIG) && defined(ENABLE_MODULE_SCHNORRSIG) && defined(ENABLE_MODULE_EXTRAKEYS)
                 {
-                    BK_KEYPAIR kpi, kpj;
-                    BK_PUBKEY agg_pk;
-                    const BK_PUBKEY *pks[2];
-                    BK_MUSIG_KEYAGG_CACHE cache;
-                    BK_MUSIG_SECNONCE sni, snj;
-                    BK_MUSIG_PUBNONCE pni, pnj;
-                    const BK_MUSIG_PUBNONCE *pns[2];
-                    BK_MUSIG_AGGNONCE an;
-                    BK_MUSIG_SESSION sess;
-                    BK_MUSIG_PARTIAL_SIG psi, psj;
-                    const BK_MUSIG_PARTIAL_SIG *pss[2];
-                    unsigned char sig[2 * BK_L];
+                    SATP_KEYPAIR kpi, kpj;
+                    SATP_PUBKEY agg_pk;
+                    const SATP_PUBKEY *pks[2];
+                    SATP_MUSIG_KEYAGG_CACHE cache;
+                    SATP_MUSIG_SECNONCE sni, snj;
+                    SATP_MUSIG_PUBNONCE pni, pnj;
+                    const SATP_MUSIG_PUBNONCE *pns[2];
+                    SATP_MUSIG_AGGNONCE an;
+                    SATP_MUSIG_SESSION sess;
+                    SATP_MUSIG_PARTIAL_SIG psi, psj;
+                    const SATP_MUSIG_PARTIAL_SIG *pss[2];
+                    unsigned char sig[2 * SATP_L];
 
-                    CHECK_EX(BK_FN(keypair_create)(ctx, &kpi, ski) == 1, "ex musig kpi", i * 10 + j);
-                    CHECK_EX(BK_FN(keypair_create)(ctx, &kpj, skj) == 1, "ex musig kpj", i * 10 + j);
+                    CHECK_EX(SATP_FN(keypair_create)(ctx, &kpi, ski) == 1, "ex musig kpi", i * 10 + j);
+                    CHECK_EX(SATP_FN(keypair_create)(ctx, &kpj, skj) == 1, "ex musig kpj", i * 10 + j);
                     pks[0] = &pki; pks[1] = &pkj;
-                    CHECK_EX(BK_FN(musig_pubkey_agg)(ctx, &agg_pk, &cache, pks, 2) == 1, "ex musig agg", i * 10 + j);
-                    CHECK_EX(BK_FN(musig_nonce_gen_counter)(ctx, &sni, &pni, (uint64_t)(i * 10 + j + 1), &kpi, msg32, &cache, NULL) == 1, "ex musig ngi", i * 10 + j);
-                    CHECK_EX(BK_FN(musig_nonce_gen_counter)(ctx, &snj, &pnj, (uint64_t)(i * 10 + j + 100), &kpj, msg32, &cache, NULL) == 1, "ex musig ngj", i * 10 + j);
+                    CHECK_EX(SATP_FN(musig_pubkey_agg)(ctx, &agg_pk, &cache, pks, 2) == 1, "ex musig agg", i * 10 + j);
+                    CHECK_EX(SATP_FN(musig_nonce_gen_counter)(ctx, &sni, &pni, (uint64_t)(i * 10 + j + 1), &kpi, msg32, &cache, NULL) == 1, "ex musig ngi", i * 10 + j);
+                    CHECK_EX(SATP_FN(musig_nonce_gen_counter)(ctx, &snj, &pnj, (uint64_t)(i * 10 + j + 100), &kpj, msg32, &cache, NULL) == 1, "ex musig ngj", i * 10 + j);
                     pns[0] = &pni; pns[1] = &pnj;
-                    CHECK_EX(BK_FN(musig_nonce_agg)(ctx, &an, pns, 2) == 1, "ex musig nagg", i * 10 + j);
-                    CHECK_EX(BK_FN(musig_nonce_process)(ctx, &sess, &an, msg32, &cache) == 1, "ex musig proc", i * 10 + j);
-                    CHECK_EX(BK_FN(musig_partial_sign)(ctx, &psi, &sni, &kpi, &cache, &sess) == 1, "ex musig psi", i * 10 + j);
-                    CHECK_EX(BK_FN(musig_partial_sign)(ctx, &psj, &snj, &kpj, &cache, &sess) == 1, "ex musig psj", i * 10 + j);
+                    CHECK_EX(SATP_FN(musig_nonce_agg)(ctx, &an, pns, 2) == 1, "ex musig nagg", i * 10 + j);
+                    CHECK_EX(SATP_FN(musig_nonce_process)(ctx, &sess, &an, msg32, &cache) == 1, "ex musig proc", i * 10 + j);
+                    CHECK_EX(SATP_FN(musig_partial_sign)(ctx, &psi, &sni, &kpi, &cache, &sess) == 1, "ex musig psi", i * 10 + j);
+                    CHECK_EX(SATP_FN(musig_partial_sign)(ctx, &psj, &snj, &kpj, &cache, &sess) == 1, "ex musig psj", i * 10 + j);
                     pss[0] = &psi; pss[1] = &psj;
-                    CHECK_EX(BK_FN(musig_partial_sig_agg)(ctx, sig, &sess, pss, 2) == 1, "ex musig sagg", i * 10 + j);
-                    CHECK_EX(BK_FN(schnorrsig_verify)(ctx, sig, msg32, 32, &agg_pk) == 1, "ex musig verify", i * 10 + j);
+                    CHECK_EX(SATP_FN(musig_partial_sig_agg)(ctx, sig, &sess, pss, 2) == 1, "ex musig sagg", i * 10 + j);
+                    CHECK_EX(SATP_FN(schnorrsig_verify)(ctx, sig, msg32, 32, &agg_pk) == 1, "ex musig verify", i * 10 + j);
                 }
 #endif
 
@@ -722,29 +722,29 @@ static void test_exhaustive_modules(const BK_CONTEXT *ctx, const secp256k1_scala
                 {
                     unsigned char outpoint36[36];
                     const unsigned char *sk_in[1];
-                    const BK_PUBKEY *pk_in[1];
-                    BK_SP_RECIPIENT rec;
-                    const BK_SP_RECIPIENT *rec_p[1];
-                    BK_PUBKEY out_pk, spend_pk;
-                    BK_PUBKEY *out_p[1];
-                    const BK_PUBKEY *tx_p[1];
-                    BK_SP_PREVOUTS_SUMMARY sum;
-                    BK_SP_FOUND_OUTPUT fo;
-                    BK_SP_FOUND_OUTPUT *fo_p[1];
+                    const SATP_PUBKEY *pk_in[1];
+                    SATP_SP_RECIPIENT rec;
+                    const SATP_SP_RECIPIENT *rec_p[1];
+                    SATP_PUBKEY out_pk, spend_pk;
+                    SATP_PUBKEY *out_p[1];
+                    const SATP_PUBKEY *tx_p[1];
+                    SATP_SP_PREVOUTS_SUMMARY sum;
+                    SATP_SP_FOUND_OUTPUT fo;
+                    SATP_SP_FOUND_OUTPUT *fo_p[1];
                     uint32_t nf = 0;
-                    unsigned char full_sk[BK_L];
+                    unsigned char full_sk[SATP_L];
                     int m;
 
                     for (m = 0; m < 36; m++) outpoint36[m] = (unsigned char)(m + i * 7 + j);
                     sk_in[0] = ski; pk_in[0] = &pki;
                     rec.scan_pubkey = pkj; rec.spend_pubkey = pki; rec.index = 0;
                     rec_p[0] = &rec; out_p[0] = &out_pk; tx_p[0] = &out_pk; fo_p[0] = &fo;
-                    CHECK_EX(BK_FN(silentpayments_sender_create_outputs)(ctx, out_p, rec_p, 1, outpoint36, NULL, 0, sk_in, 1) == 1, "ex sp send", i * 10 + j);
-                    CHECK_EX(BK_FN(silentpayments_recipient_prevouts_summary_create)(ctx, &sum, outpoint36, pk_in, 1) == 1, "ex sp sum", i * 10 + j);
-                    CHECK_EX(BK_FN(silentpayments_recipient_scan_outputs)(ctx, fo_p, &nf, tx_p, 1, skj, &sum, &pki, NULL, NULL) == 1 && nf == 1, "ex sp scan", i * 10 + j);
-                    memcpy(full_sk, ski, BK_L);
-                    CHECK_EX(BK_FN(ec_seckey_tweak_add)(ctx, full_sk, fo.tweak) == 1, "ex sp tw", i * 10 + j);
-                    CHECK_EX(BK_FN(ec_pubkey_create)(ctx, &spend_pk, full_sk) == 1 && BK_FN(ec_pubkey_cmp)(ctx, &spend_pk, &fo.output) == 0, "ex sp eq", i * 10 + j);
+                    CHECK_EX(SATP_FN(silentpayments_sender_create_outputs)(ctx, out_p, rec_p, 1, outpoint36, NULL, 0, sk_in, 1) == 1, "ex sp send", i * 10 + j);
+                    CHECK_EX(SATP_FN(silentpayments_recipient_prevouts_summary_create)(ctx, &sum, outpoint36, pk_in, 1) == 1, "ex sp sum", i * 10 + j);
+                    CHECK_EX(SATP_FN(silentpayments_recipient_scan_outputs)(ctx, fo_p, &nf, tx_p, 1, skj, &sum, &pki, NULL, NULL) == 1 && nf == 1, "ex sp scan", i * 10 + j);
+                    memcpy(full_sk, ski, SATP_L);
+                    CHECK_EX(SATP_FN(ec_seckey_tweak_add)(ctx, full_sk, fo.tweak) == 1, "ex sp tw", i * 10 + j);
+                    CHECK_EX(SATP_FN(ec_pubkey_create)(ctx, &spend_pk, full_sk) == 1 && SATP_FN(ec_pubkey_cmp)(ctx, &spend_pk, &fo.output) == 0, "ex sp eq", i * 10 + j);
                 }
 #endif
             }
@@ -756,71 +756,71 @@ static void test_exhaustive_modules(const BK_CONTEXT *ctx, const secp256k1_scala
     {
         /* 8 boundary scalars: 1, 2, -1, -2, 2^261, -2^261, (n-1)/2, (n+1)/2 */
         static const int dk_idx[8] = { 1, 2, 6, 7, 11, 12, 15, 16 };
-        unsigned char m_buf[BK_L];
-        for (i = 0; i < BK_L; i++) {
+        unsigned char m_buf[SATP_L];
+        for (i = 0; i < SATP_L; i++) {
             m_buf[i] = (unsigned char)(i * 19 + 7);
         }
         for (i = 0; i < 8; i++) {
-            unsigned char d_bytes[BK_L], neg_d_bytes[BK_L];
+            unsigned char d_bytes[SATP_L], neg_d_bytes[SATP_L];
             secp256k1_scalar neg_d;
-            BK_PUBKEY pk_d;
+            SATP_PUBKEY pk_d;
             secp256k1_scalar_get_bytes(d_bytes, &basis_s[dk_idx[i]]);
             secp256k1_scalar_negate(&neg_d, &basis_s[dk_idx[i]]);
             secp256k1_scalar_get_bytes(neg_d_bytes, &neg_d);
-            CHECK_EX(BK_FN(ec_pubkey_create)(ctx, &pk_d, d_bytes) == 1, "ex dk pk", i);
+            CHECK_EX(SATP_FN(ec_pubkey_create)(ctx, &pk_d, d_bytes) == 1, "ex dk pk", i);
 
 #ifdef ENABLE_MODULE_EXTRAKEYS
             {
                 /* Canceling tweak d + (-d) == 0 mod n must fail and zero keypair. */
-                BK_KEYPAIR kp_c, kp_zero;
+                SATP_KEYPAIR kp_c, kp_zero;
                 memset(&kp_zero, 0, sizeof(kp_zero));
-                CHECK_EX(BK_FN(keypair_create)(ctx, &kp_c, d_bytes) == 1, "ex dk kp", i);
-                CHECK_EX(BK_FN(keypair_tweak_add)(ctx, &kp_c, neg_d_bytes) == 0, "ex dk kp cancel", i);
+                CHECK_EX(SATP_FN(keypair_create)(ctx, &kp_c, d_bytes) == 1, "ex dk kp", i);
+                CHECK_EX(SATP_FN(keypair_tweak_add)(ctx, &kp_c, neg_d_bytes) == 0, "ex dk kp cancel", i);
                 CHECK_EX(memcmp(&kp_c, &kp_zero, sizeof(kp_zero)) == 0, "ex dk kp cancel clears", i);
             }
 #endif
 
             for (j = 0; j < 8; j++) {
-                unsigned char k_bytes[BK_L];
-                BK_ECDSA_SIGNATURE sig_e;
+                unsigned char k_bytes[SATP_L];
+                SATP_ECDSA_SIGNATURE sig_e;
                 secp256k1_scalar_get_bytes(k_bytes, &basis_s[dk_idx[j]]);
 
                 /* ECDSA with fixed boundary nonce k (all 64 (d, k) pairs). */
-                CHECK_EX(BK_FN(ecdsa_sign)(ctx, &sig_e, m_buf, d_bytes, ex_ecdsa_nonce_fixed, k_bytes) == 1, "ex dk ecdsa sign", i * 10 + j);
-                CHECK_EX(BK_FN(ecdsa_verify)(ctx, &sig_e, m_buf, &pk_d) == 1, "ex dk ecdsa verify", i * 10 + j);
-                CHECK_EX(BK_FN(ecdsa_signature_normalize)(ctx, NULL, &sig_e) == 0, "ex dk ecdsa low-S", i * 10 + j);
+                CHECK_EX(SATP_FN(ecdsa_sign)(ctx, &sig_e, m_buf, d_bytes, ex_ecdsa_nonce_fixed, k_bytes) == 1, "ex dk ecdsa sign", i * 10 + j);
+                CHECK_EX(SATP_FN(ecdsa_verify)(ctx, &sig_e, m_buf, &pk_d) == 1, "ex dk ecdsa verify", i * 10 + j);
+                CHECK_EX(SATP_FN(ecdsa_signature_normalize)(ctx, NULL, &sig_e) == 0, "ex dk ecdsa low-S", i * 10 + j);
 
 #ifdef ENABLE_MODULE_RECOVERY
                 {
-                    BK_ECDSA_RECOVERABLE_SIGNATURE rsig_e;
-                    BK_ECDSA_SIGNATURE conv_e;
-                    BK_PUBKEY rec_pk;
-                    unsigned char c1[2 * BK_L], c2[2 * BK_L];
-                    CHECK_EX(BK_FN(ecdsa_sign_recoverable)(ctx, &rsig_e, m_buf, d_bytes, ex_ecdsa_nonce_fixed, k_bytes) == 1, "ex dk rec sign", i * 10 + j);
-                    CHECK_EX(BK_FN(ecdsa_recover)(ctx, &rec_pk, &rsig_e, m_buf) == 1, "ex dk rec recover", i * 10 + j);
-                    CHECK_EX(BK_FN(ec_pubkey_cmp)(ctx, &rec_pk, &pk_d) == 0, "ex dk rec pk eq", i * 10 + j);
-                    CHECK_EX(BK_FN(ecdsa_recoverable_signature_convert)(ctx, &conv_e, &rsig_e) == 1, "ex dk rec conv", i * 10 + j);
-                    CHECK_EX(BK_FN(ecdsa_signature_serialize_compact)(ctx, c1, &sig_e) == 1 &&
-                             BK_FN(ecdsa_signature_serialize_compact)(ctx, c2, &conv_e) == 1 &&
-                             memcmp(c1, c2, 2 * BK_L) == 0, "ex dk rec conv == sign", i * 10 + j);
+                    SATP_ECDSA_RECOVERABLE_SIGNATURE rsig_e;
+                    SATP_ECDSA_SIGNATURE conv_e;
+                    SATP_PUBKEY rec_pk;
+                    unsigned char c1[2 * SATP_L], c2[2 * SATP_L];
+                    CHECK_EX(SATP_FN(ecdsa_sign_recoverable)(ctx, &rsig_e, m_buf, d_bytes, ex_ecdsa_nonce_fixed, k_bytes) == 1, "ex dk rec sign", i * 10 + j);
+                    CHECK_EX(SATP_FN(ecdsa_recover)(ctx, &rec_pk, &rsig_e, m_buf) == 1, "ex dk rec recover", i * 10 + j);
+                    CHECK_EX(SATP_FN(ec_pubkey_cmp)(ctx, &rec_pk, &pk_d) == 0, "ex dk rec pk eq", i * 10 + j);
+                    CHECK_EX(SATP_FN(ecdsa_recoverable_signature_convert)(ctx, &conv_e, &rsig_e) == 1, "ex dk rec conv", i * 10 + j);
+                    CHECK_EX(SATP_FN(ecdsa_signature_serialize_compact)(ctx, c1, &sig_e) == 1 &&
+                             SATP_FN(ecdsa_signature_serialize_compact)(ctx, c2, &conv_e) == 1 &&
+                             memcmp(c1, c2, 2 * SATP_L) == 0, "ex dk rec conv == sign", i * 10 + j);
                 }
 #endif
 
 #if defined(ENABLE_MODULE_SCHNORRSIG) && defined(ENABLE_MODULE_EXTRAKEYS)
                 /* Full-width boundary nonces (indices >= 2 have non-zero bytes in both 32-byte halves). */
                 if (j >= 2) {
-                    BK_KEYPAIR kp_d;
-                    BK_SCHNORRSIG_EXTRAPARAMS ep = { BK_SCHNORRSIG_EXTRAPARAMS_MAGIC_INIT, ex_schnorr_nonce_fixed, NULL };
-                    unsigned char ssig[2 * BK_L];
+                    SATP_KEYPAIR kp_d;
+                    SATP_SCHNORRSIG_EXTRAPARAMS ep = { SATP_SCHNORRSIG_EXTRAPARAMS_MAGIC_INIT, ex_schnorr_nonce_fixed, NULL };
+                    unsigned char ssig[2 * SATP_L];
                     ep.ndata = k_bytes;
-                    CHECK_EX(BK_FN(keypair_create)(ctx, &kp_d, d_bytes) == 1, "ex dk schnorr kp", i * 10 + j);
-                    if (secp256k1_is_zero_array(k_bytes, 32) || secp256k1_is_zero_array(k_bytes + BK_L - 32, 32)) {
+                    CHECK_EX(SATP_FN(keypair_create)(ctx, &kp_d, d_bytes) == 1, "ex dk schnorr kp", i * 10 + j);
+                    if (secp256k1_is_zero_array(k_bytes, 32) || secp256k1_is_zero_array(k_bytes + SATP_L - 32, 32)) {
                         /* (2^261 for satp521d1: its low 32 bytes are zero.) A custom
                          * nonce with an all-zero 32-byte end is rejected as truncated. */
-                        CHECK_EX(BK_FN(schnorrsig_sign_custom)(ctx, ssig, msg32, 32, &kp_d, &ep) == 0, "ex dk schnorr zero-end nonce rejected", i * 10 + j);
+                        CHECK_EX(SATP_FN(schnorrsig_sign_custom)(ctx, ssig, msg32, 32, &kp_d, &ep) == 0, "ex dk schnorr zero-end nonce rejected", i * 10 + j);
                     } else {
-                        CHECK_EX(BK_FN(schnorrsig_sign_custom)(ctx, ssig, msg32, 32, &kp_d, &ep) == 1, "ex dk schnorr sign", i * 10 + j);
-                        CHECK_EX(BK_FN(schnorrsig_verify)(ctx, ssig, msg32, 32, &pk_d) == 1, "ex dk schnorr verify", i * 10 + j);
+                        CHECK_EX(SATP_FN(schnorrsig_sign_custom)(ctx, ssig, msg32, 32, &kp_d, &ep) == 1, "ex dk schnorr sign", i * 10 + j);
+                        CHECK_EX(SATP_FN(schnorrsig_verify)(ctx, ssig, msg32, 32, &pk_d) == 1, "ex dk schnorr verify", i * 10 + j);
                     }
                 }
 #endif
@@ -831,7 +831,7 @@ static void test_exhaustive_modules(const BK_CONTEXT *ctx, const secp256k1_scala
 }
 
 int main(void) {
-    BK_CONTEXT *ctx;
+    SATP_CONTEXT *ctx;
     secp256k1_scalar basis_s[EX_BASIS_N];
     secp256k1_ge basis_p[EX_BASIS_N];
     secp256k1_gej basis_pj[EX_BASIS_N];
@@ -846,22 +846,22 @@ int main(void) {
     test_exhaustive_subgroup(1);
 
     /* Part 2: real-curve boundary exhaustive tests with randomized context. */
-    ctx = BK_FN(context_create)(BK_FLAGS_TYPE_CONTEXT);
+    ctx = SATP_FN(context_create)(SATP_FLAGS_TYPE_CONTEXT);
     CHECK_EX(ctx != NULL, "ex ctx", 0);
     for (i = 0; i < 32; i++) seed32[i] = (unsigned char)(i * 37 + 11);
-    CHECK_EX(BK_FN(context_randomize)(ctx, seed32) == 1, "ex randomize", 0);
+    CHECK_EX(SATP_FN(context_randomize)(ctx, seed32) == 1, "ex randomize", 0);
 
     build_basis(ctx, basis_s, basis_p, basis_pj);
     test_exhaustive_real_ecmult(ctx, basis_s, basis_p, basis_pj);
     test_exhaustive_modules(ctx, basis_s, basis_p);
 
-    BK_FN(context_destroy)(ctx);
+    SATP_FN(context_destroy)(ctx);
 
     if (failures) {
-        printf("%s: %d exhaustive tests FAILED\n", BK_NAME, failures);
+        printf("%s: %d exhaustive tests FAILED\n", SATP_NAME, failures);
         return EXIT_FAILURE;
     }
-    printf("%s: all exhaustive tests passed\n", BK_NAME);
+    printf("%s: all exhaustive tests passed\n", SATP_NAME);
     return EXIT_SUCCESS;
 }
 

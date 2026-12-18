@@ -6,20 +6,20 @@
 
 #ifndef SECP256K1_SCRATCH_H
 #define SECP256K1_SCRATCH_H
-#define BK_SCRATCH_H 1
+#define SATP_SCRATCH_H 1
 
-#include "bk_curve.h"
+#include "curve.h"
 #include "util.h"
 
-#if BK_CURVE == 521
-#  define BK_SCRATCH_SPACE_STRUCT satp521d1_scratch_space_struct
+#if SATP_CURVE == 521
+#  define SATP_SCRATCH_SPACE_STRUCT satp521d1_scratch_space_struct
 #else
-#  define BK_SCRATCH_SPACE_STRUCT secp256k1_scratch_space_struct
+#  define SATP_SCRATCH_SPACE_STRUCT secp256k1_scratch_space_struct
 #endif
 
 /* The typedef is used internally; the struct name is used in the public API
  * (where it is exposed as a different typedef). */
-typedef struct BK_SCRATCH_SPACE_STRUCT {
+typedef struct SATP_SCRATCH_SPACE_STRUCT {
     /** guard against interpreting this object as other types */
     unsigned char magic[8];
     /** actual allocated data */
