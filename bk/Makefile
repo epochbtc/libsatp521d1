@@ -47,7 +47,7 @@ TESTS = $(B)/test_field_383 $(B)/test_field_511 $(B)/test_field_521 $(B)/test_fi
         $(B)/test_exhaustive_order_383_verify $(B)/test_exhaustive_order_511_verify $(B)/test_exhaustive_order_521_verify \
         $(B)/test_link
 
-all: $(B)/libsatp521d1.a $(B)/libbk383.a $(B)/libbk511.a $(TESTS) $(B)/verify_bench $(B)/fe_bench
+all: $(B)/libsatp521d1.a $(B)/libbk383.a $(B)/libbk511.a $(TESTS) $(B)/verify_bench $(B)/fe_bench $(B)/ops_bench
 
 $(B)/.dir:
 	mkdir -p $(B)
@@ -188,8 +188,10 @@ $(B)/test_exhaustive_order_383_verify: src/tests_exhaustive.c $(BK_DEPS) $(B)/.f
 $(B)/test_exhaustive_order_511_verify: src/tests_exhaustive.c $(BK_DEPS) $(B)/.flags
 	$(CC) $(CFLAGS) $(CPPFLAGS) $(WARN) $(DEFS) -DVERIFY -DBK_CURVE=511 -DEXHAUSTIVE_TEST_ORDER=19 $(BKINC) src/tests_exhaustive.c -o $@
 
+# curve:order pairs; override to run a subset (EX_ORDERS="521:199").
+EX_ORDERS ?= 383:7 383:19 383:97 511:7 511:19 511:43 521:7 521:13 521:199
 check-exhaustive-orders: $(B)/.flags
-	@for spec in 383:7 383:19 383:97 511:7 511:19 511:43 521:7 521:13 521:199; do \
+	@for spec in $(EX_ORDERS); do \
 	  c=$${spec%:*}; o=$${spec#*:}; \
 	  if [ $$c = 521 ]; then d="$(SDEFS)"; else d="$(DEFS)"; fi; \
 	  $(CC) $(CFLAGS) $(CPPFLAGS) $(WARN) $$d -DBK_CURVE=$$c -DEXHAUSTIVE_TEST_ORDER=$$o $(BKINC) src/tests_exhaustive.c -o $(B)/test_ex_ord_$${c}_$${o} || exit 1; \
@@ -281,7 +283,9 @@ $(B)/vb511.o: perf/verify_bench_one.c perf/bench_timer.h $(BK_DEPS) $(B)/.flags
 	$(CC) $(CFLAGS) $(CPPFLAGS) -DBK_CURVE=511 -c perf/verify_bench_one.c -o $@
 $(B)/vbsecp.o: perf/verify_bench_secp.c perf/bench_timer.h $(SECP_DEPS) $(B)/.flags
 	$(CC) $(CFLAGS) $(CPPFLAGS) -I../include -c perf/verify_bench_secp.c -o $@
-VB_OBJS = $(B)/vb383.o $(B)/vb511.o $(B)/vbsecp.o $(B)/bk383.o $(B)/bk511.o $(BK383_PRE_OBJS) $(BK511_PRE_OBJS)
+$(B)/vb521.o: perf/verify_bench_one.c perf/bench_timer.h $(BK_DEPS) $(B)/.flags
+	$(CC) $(CFLAGS) $(CPPFLAGS) -DBK_CURVE=521 -c perf/verify_bench_one.c -o $@
+VB_OBJS = $(B)/vb383.o $(B)/vb511.o $(B)/vb521.o $(B)/vbsecp.o $(B)/bk383.o $(B)/bk511.o $(B)/satp521d1.o $(BK383_PRE_OBJS) $(BK511_PRE_OBJS) $(SATP_PRE_OBJS)
 $(B)/verify_bench: perf/verify_bench_main.c $(VB_OBJS) $(SECP_OBJS) $(B)/.flags
 	$(CC) $(CFLAGS) $(CPPFLAGS) perf/verify_bench_main.c $(VB_OBJS) $(SECP_OBJS) -o $@
 
@@ -293,14 +297,25 @@ $(B)/fe_383.o: perf/fe_bench_one.c perf/bench_timer.h $(BK_DEPS) $(B)/.flags
 	$(CC) $(CFLAGS) $(CPPFLAGS) -Wno-unused-function -DBK_CURVE=383 -DBENCH_TAG=g383 $(BKINC) -c perf/fe_bench_one.c -o $@
 $(B)/fe_511.o: perf/fe_bench_one.c perf/bench_timer.h $(BK_DEPS) $(B)/.flags
 	$(CC) $(CFLAGS) $(CPPFLAGS) -Wno-unused-function -DBK_CURVE=511 -DBENCH_TAG=g511 $(BKINC) -c perf/fe_bench_one.c -o $@
-FE_OBJS = $(B)/fe_u.o $(B)/fe_256.o $(B)/fe_383.o $(B)/fe_511.o
+$(B)/fe_521.o: perf/fe_bench_one.c perf/bench_timer.h $(BK_DEPS) $(B)/.flags
+	$(CC) $(CFLAGS) $(CPPFLAGS) -Wno-unused-function -DBK_CURVE=521 -DBENCH_TAG=g521 $(BKINC) -c perf/fe_bench_one.c -o $@
+FE_OBJS = $(B)/fe_u.o $(B)/fe_256.o $(B)/fe_383.o $(B)/fe_511.o $(B)/fe_521.o
 $(B)/fe_bench: perf/fe_bench_main.c $(FE_OBJS) $(B)/.flags
 	$(CC) $(CFLAGS) $(CPPFLAGS) perf/fe_bench_main.c $(FE_OBJS) -o $@
 
-bench: check $(B)/verify_bench $(B)/fe_bench
+# Operations bench: needs upstream's ECDH module, so it gets its own object.
+$(B)/secp256k1_ops.o: ../src/secp256k1.c $(SECP_DEPS) $(B)/.flags
+	$(CC) $(CFLAGS) $(CPPFLAGS) $(WARN) $(SECPFLAGS) -DENABLE_MODULE_ECDH -DECMULT_WINDOW_SIZE=15 -c ../src/secp256k1.c -o $@
+OPS_OBJS = $(B)/secp256k1_ops.o $(B)/precomputed_ecmult.o $(B)/precomputed_ecmult_gen.o $(B)/bk511.o $(BK511_PRE_OBJS) $(B)/satp521d1.o $(SATP_PRE_OBJS)
+$(B)/ops_bench: perf/ops_bench.c perf/bench_timer.h $(OPS_OBJS) $(B)/.flags
+	$(CC) $(CFLAGS) $(CPPFLAGS) perf/ops_bench.c $(OPS_OBJS) -o $@
+
+bench: check $(B)/verify_bench $(B)/fe_bench $(B)/ops_bench
 	./$(B)/verify_bench
 	@echo
 	./$(B)/fe_bench
+	@echo
+	./$(B)/ops_bench
 
 clean:
 	rm -rf $(B)

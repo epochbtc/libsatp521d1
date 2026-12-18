@@ -4,8 +4,8 @@
  ***********************************************************************/
 
 /* Times key decoding and Schnorr verification for one bk curve
- * (-DBK_CURVE=383|511) on the signatures from bk/tools/gen_sigdata.py.
- * Links against the bk383/bk511 object; uses only the public API. */
+ * (-DBK_CURVE=383|511|521) on the signatures from bk/tools/gen_sigdata.py.
+ * Links against the curve's object; uses only the public API. */
 
 #include "bench_timer.h"
 #include <string.h>
@@ -18,6 +18,14 @@
 #define PK bk383_pubkey
 #define L 48
 #define ENTRY bench_verify_bk383
+#elif BK_CURVE == 521
+#include "../include/satp521d1.h"
+#include "../include/satp521d1_schnorrsig.h"
+#include "../src/testdata/satp521d1_sigs.h"
+#define FN(x) satp521d1_##x
+#define PK satp521d1_pubkey
+#define L 66
+#define ENTRY bench_verify_satp521d1
 #else
 #include "../include/bk511.h"
 #include "../include/bk511_schnorrsig.h"

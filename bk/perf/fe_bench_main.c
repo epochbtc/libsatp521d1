@@ -6,6 +6,7 @@ void bench_fe_upstream(struct fe_bench_result *out, int iters);
 void bench_fe_g256(struct fe_bench_result *out, int iters);
 void bench_fe_g383(struct fe_bench_result *out, int iters);
 void bench_fe_g511(struct fe_bench_result *out, int iters);
+void bench_fe_g521(struct fe_bench_result *out, int iters);
 
 static void row(const char *name, void (*f)(struct fe_bench_result *, int)) {
     struct fe_bench_result r;
@@ -33,11 +34,13 @@ int main(void) {
     row("secp256k1 generic 10x26", bench_fe_g256);
     row("bk383 generic 15x26", bench_fe_g383);
     row("bk511 generic 20x26", bench_fe_g511);
+    row("satp521d1 21x25", bench_fe_g521);
 #else
     row("secp256k1 upstream field_5x52", bench_fe_upstream);
     row("secp256k1 generic 5x52", bench_fe_g256);
     row("bk383 generic 7x55", bench_fe_g383);
     row("bk511 generic 9x57", bench_fe_g511);
+    row("satp521d1 9x58", bench_fe_g521);
 #endif
     return 0;
 }

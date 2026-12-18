@@ -5,7 +5,7 @@
 
 /* Field micro-benchmark for one implementation. Compiled once per variant:
  *   -DBENCH_UPSTREAM          upstream libsecp256k1 field_5x52 (../../src)
- *   -DBK_CURVE=256|383|511    the generic bk field at that curve's layout
+ *   -DBK_CURVE=256|383|511|521  the generic bk field at that curve's layout
  * and exports bench_fe_<BENCH_TAG>(). */
 
 #include "bench_timer.h"
