@@ -4,9 +4,9 @@
  * file COPYING or https://www.opensource.org/licenses/mit-license.php.*
  ***********************************************************************/
 
-/* Constant-time verification harness for bk383/bk511 using Valgrind memcheck
- * or MemorySanitizer (via upstream's checkmem.h). Compile with -DBK_CURVE=383
- * or -DBK_CURVE=511 and -DVALGRIND (or -fsanitize=memory), then run under
+/* Constant-time verification harness for satp521d1 using Valgrind memcheck
+ * or MemorySanitizer (via upstream's checkmem.h). Compile with -DBK_CURVE=521
+ * and -DVALGRIND (or -fsanitize=memory), then run under
  * valgrind --error-exitcode=42. */
 
 #include <stdio.h>
@@ -938,98 +938,6 @@ static void run_musig_ctime_tests(void) {
 #endif
 }
 
-static void run_ellswift_ctime_tests(void) {
-#ifdef ENABLE_MODULE_ELLSWIFT
-    BK_CONTEXT *ctx;
-    unsigned char key_src[BK_L], key_work[BK_L];
-    unsigned char aux_src[32], aux_work[32];
-    unsigned char ell[2 * BK_L], out[32], prefix64[64];
-    int i, party, ret;
-
-    ctx = BK_FN(context_create)(BK_FLAGS_TYPE_CONTEXT | BK_FLAGS_BIT_CONTEXT_DECLASSIFY);
-    CHECK(ctx != NULL);
-
-    for (i = 0; i < BK_L; i++) {
-        key_src[i] = (unsigned char)(i + 91);
-    }
-    key_src[0] &= (unsigned char)(0x7f >> BK_SPARE_BITS);
-    for (i = 0; i < 32; i++) {
-        aux_src[i] = (unsigned char)(i + 23);
-    }
-    for (i = 0; i < 64; i++) {
-        prefix64[i] = (unsigned char)(i + 5);
-    }
-
-    /* ellswift_create: valid key with NULL auxrnd32, valid key with poisoned auxrnd32,
-     * zero key, and overflow key (>= n). */
-    memcpy(key_work, key_src, sizeof(key_work));
-    SECP256K1_CHECKMEM_UNDEFINE(key_work, sizeof(key_work));
-    ret = BK_FN(ellswift_create)(ctx, ell, key_work, NULL);
-    SECP256K1_CHECKMEM_DEFINE(&ret, sizeof(ret));
-    SECP256K1_CHECKMEM_DEFINE(ell, sizeof(ell));
-    CHECK(ret == 1);
-
-    memcpy(key_work, key_src, sizeof(key_work));
-    memcpy(aux_work, aux_src, sizeof(aux_work));
-    SECP256K1_CHECKMEM_UNDEFINE(key_work, sizeof(key_work));
-    SECP256K1_CHECKMEM_UNDEFINE(aux_work, sizeof(aux_work));
-    ret = BK_FN(ellswift_create)(ctx, ell, key_work, aux_work);
-    SECP256K1_CHECKMEM_DEFINE(&ret, sizeof(ret));
-    SECP256K1_CHECKMEM_DEFINE(ell, sizeof(ell));
-    CHECK(ret == 1);
-
-    memset(key_work, 0, sizeof(key_work));
-    SECP256K1_CHECKMEM_UNDEFINE(key_work, sizeof(key_work));
-    ret = BK_FN(ellswift_create)(ctx, ell, key_work, NULL);
-    SECP256K1_CHECKMEM_DEFINE(&ret, sizeof(ret));
-    SECP256K1_CHECKMEM_DEFINE(ell, sizeof(ell));
-    CHECK(ret == 0);
-
-    memset(key_work, 0xff, sizeof(key_work));
-    SECP256K1_CHECKMEM_UNDEFINE(key_work, sizeof(key_work));
-    ret = BK_FN(ellswift_create)(ctx, ell, key_work, NULL);
-    SECP256K1_CHECKMEM_DEFINE(&ret, sizeof(ret));
-    SECP256K1_CHECKMEM_DEFINE(ell, sizeof(ell));
-    CHECK(ret == 0);
-
-    /* Recreate a clean public ell encoding for xdh tests. */
-    CHECK(BK_FN(ellswift_create)(ctx, ell, key_src, aux_src) == 1);
-
-    /* ellswift_xdh: both parties, both hash functions, valid/zero/overflow keys. */
-    for (party = 0; party < 2; party++) {
-        memcpy(key_work, key_src, sizeof(key_work));
-        SECP256K1_CHECKMEM_UNDEFINE(key_work, sizeof(key_work));
-        ret = BK_FN(ellswift_xdh)(ctx, out, ell, ell, key_work, party, BK_FN(ellswift_xdh_hash_function_bip324), NULL);
-        SECP256K1_CHECKMEM_DEFINE(&ret, sizeof(ret));
-        SECP256K1_CHECKMEM_DEFINE(out, sizeof(out));
-        CHECK(ret == 1);
-
-        memcpy(key_work, key_src, sizeof(key_work));
-        SECP256K1_CHECKMEM_UNDEFINE(key_work, sizeof(key_work));
-        ret = BK_FN(ellswift_xdh)(ctx, out, ell, ell, key_work, party, BK_FN(ellswift_xdh_hash_function_prefix), prefix64);
-        SECP256K1_CHECKMEM_DEFINE(&ret, sizeof(ret));
-        SECP256K1_CHECKMEM_DEFINE(out, sizeof(out));
-        CHECK(ret == 1);
-    }
-
-    memset(key_work, 0, sizeof(key_work));
-    SECP256K1_CHECKMEM_UNDEFINE(key_work, sizeof(key_work));
-    ret = BK_FN(ellswift_xdh)(ctx, out, ell, ell, key_work, 0, BK_FN(ellswift_xdh_hash_function_bip324), NULL);
-    SECP256K1_CHECKMEM_DEFINE(&ret, sizeof(ret));
-    SECP256K1_CHECKMEM_DEFINE(out, sizeof(out));
-    CHECK(ret == 0);
-
-    memset(key_work, 0xff, sizeof(key_work));
-    SECP256K1_CHECKMEM_UNDEFINE(key_work, sizeof(key_work));
-    ret = BK_FN(ellswift_xdh)(ctx, out, ell, ell, key_work, 1, BK_FN(ellswift_xdh_hash_function_prefix), prefix64);
-    SECP256K1_CHECKMEM_DEFINE(&ret, sizeof(ret));
-    SECP256K1_CHECKMEM_DEFINE(out, sizeof(out));
-    CHECK(ret == 0);
-
-    BK_FN(context_destroy)(ctx);
-#endif
-}
-
 #ifdef ENABLE_MODULE_SILENTPAYMENTS
 struct ctime_sp_label_ctx {
     unsigned char label[BK_L];
@@ -1213,7 +1121,6 @@ int main(void) {
     run_extrakeys_schnorrsig_ctime_tests();
     run_ecdh_recovery_ctime_tests();
     run_musig_ctime_tests();
-    run_ellswift_ctime_tests();
     run_silentpayments_ctime_tests();
     printf("%s: ctime tests passed\n", BK_NAME);
     return EXIT_SUCCESS;

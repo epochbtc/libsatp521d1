@@ -5,22 +5,22 @@
  * file COPYING or https://www.opensource.org/licenses/mit-license.php.*
  ***********************************************************************/
 
-/* Exhaustive group-law and real-curve algebraic boundary tests for bk383/bk511.
+/* Exhaustive group-law and real-curve algebraic boundary tests for satp521d1.
  *
- * Part 1 constructs a true prime-order q = 19 subgroup on an a = 0 sextic
- * twist (y^2 = x^3 + B_ex) over the real bk383/bk511 field F_p and verifies
- * every pair (i, j) in [0..18]^2 (361 pairs, with both z = 1 and non-trivial
- * Jacobian z rescales) across all group-law primitives: addition, doubling,
- * negation, endomorphism, equality, cmov, storage, global-z table conversion,
- * batch Jacobian->affine conversion, and byte serialization. (Because the
- * scalar arithmetic is fixed mod n, Part 1 is exhaustive for the group law.)
+ * Part 1 takes a point of prime order 199 on y^2 = x^3 - 3x + 168 over
+ * satp521d1's field (the group law never reads b) and verifies every pair
+ * (i, j) in [0..198]^2 (with both z = 1 and non-trivial Jacobian z rescales)
+ * across all group-law primitives: addition, doubling, negation, equality,
+ * cmov, storage, global-z table conversion, batch Jacobian->affine conversion,
+ * and byte serialization, plus a doubling chain.
  *
- * Part 2 verifies ecmult, ecmult_const, ecmult_const_xonly, ecmult_gen,
- * ecmult_multi_var (Strauss, Pippenger, equal/distinct points, scratch == NULL),
- * and every public module over a 17-element algebraic boundary scalar basis
- * (0, +-1..+-5, +-lambda, +-2*lambda, (n-1)/2, (n+1)/2), plus bit-boundary
- * scalars 2^b and 2^b - 1 (b = 0..BK_SC_BITS) across ecmult_gen, ecmult_const,
- * ecmult_const_xonly, and ecmult on the real bk383/bk511 curve.
+ * Part 2 verifies ecmult, ecmult_const, ecmult_gen, ecmult_multi_var
+ * (Strauss, Pippenger, equal/distinct points, scratch == NULL), and every
+ * public module over a 17-element algebraic boundary scalar basis
+ * (0, +-1..+-5, +-2^261, +-2^520, (n-1)/2, (n+1)/2), plus bit-boundary
+ * scalars 2^b and 2^b - 1 (b = 0..BK_SC_BITS) on the real curve.
+ * (libbkcurves' version, for its a = 0 curves bk383 and bk511, used sextic
+ * twists and the endomorphism instead; that code remains under BK_HAS_GLV.)
  */
 
 #ifdef EXHAUSTIVE_TEST_ORDER
@@ -56,45 +56,7 @@ static void check_fail(const char *msg, int idx, int line) {
 #define EXHAUSTIVE_SUBGROUP_ORDER 19
 #endif
 
-#if BK_CURVE == 383
-/* Sextic twist y^2 = x^3 + 7 over F_{2^383 - 1694677}: odd curve order
- * divisible by prime q = 19 with endomorphism eigenvalue lambda_19 = 11. */
-#define EXHAUSTIVE_TWIST_B 7
-#define EXHAUSTIVE_LAMBDA_Q 11
-static const unsigned char exhaustive_gx_bytes[48] = {
-    0x03, 0x87, 0xda, 0xc4, 0xec, 0x40, 0x17, 0x86, 0x4c, 0x40, 0x28, 0xee,
-    0xd1, 0x97, 0xdc, 0x6a, 0x0f, 0x49, 0xb0, 0x19, 0x8c, 0x36, 0x5e, 0x8d,
-    0xb3, 0xd1, 0xa7, 0x57, 0x31, 0x51, 0xd9, 0x71, 0x5e, 0xd7, 0x4b, 0x36,
-    0xb9, 0x4f, 0x47, 0xca, 0x8f, 0x06, 0xae, 0x3b, 0x75, 0xa2, 0x25, 0x43
-};
-static const unsigned char exhaustive_gy_bytes[48] = {
-    0x08, 0x9e, 0xe0, 0x47, 0x08, 0x90, 0x8a, 0x7b, 0xe8, 0xe3, 0x1f, 0xc1,
-    0x09, 0x7d, 0x0f, 0x38, 0x1b, 0x55, 0xb1, 0x05, 0x96, 0x08, 0xad, 0xdd,
-    0xc9, 0x15, 0x91, 0x4d, 0xdc, 0x57, 0xaa, 0xf8, 0xc0, 0x95, 0x2d, 0xa2,
-    0x14, 0x5e, 0x5c, 0xa9, 0x57, 0x89, 0x96, 0xb7, 0x79, 0x2f, 0x5f, 0xfc
-};
-#elif BK_CURVE == 511
-/* Sextic twist y^2 = x^3 + 9 over F_{2^511 - 66464101}: odd curve order
- * divisible by prime q = 19 with endomorphism eigenvalue lambda_19 = 7. */
-#define EXHAUSTIVE_TWIST_B 9
-#define EXHAUSTIVE_LAMBDA_Q 7
-static const unsigned char exhaustive_gx_bytes[64] = {
-    0x62, 0x71, 0xac, 0xe3, 0x29, 0x0b, 0x33, 0xba, 0x08, 0x2a, 0x19, 0x83,
-    0x8f, 0xb9, 0x64, 0x64, 0x3e, 0x98, 0x98, 0xcc, 0x10, 0x6c, 0x74, 0xe9,
-    0x63, 0x51, 0x6d, 0x52, 0x79, 0xab, 0x0d, 0x44, 0xe0, 0xfb, 0xfa, 0x17,
-    0x69, 0xd8, 0xf0, 0x72, 0x3e, 0x9c, 0x18, 0x7f, 0x91, 0x45, 0x20, 0xe1,
-    0xb7, 0x39, 0xd2, 0x1a, 0x62, 0xc0, 0x03, 0xf7, 0x55, 0xba, 0xa6, 0xa1,
-    0x4d, 0x48, 0x15, 0x79
-};
-static const unsigned char exhaustive_gy_bytes[64] = {
-    0x06, 0x44, 0xdd, 0x6b, 0x1c, 0xa9, 0xe0, 0x52, 0xb9, 0x44, 0xba, 0x68,
-    0xff, 0xe0, 0xd7, 0x41, 0xb5, 0xa8, 0xb7, 0xcb, 0x59, 0x34, 0x76, 0x47,
-    0x5c, 0xf4, 0xf3, 0x36, 0xc5, 0x96, 0x6c, 0x99, 0x61, 0x1f, 0x98, 0x8c,
-    0xff, 0x27, 0x65, 0x5e, 0x85, 0x0d, 0x76, 0xfe, 0xc8, 0x4a, 0x23, 0xef,
-    0x5b, 0xcf, 0xdf, 0x6e, 0x3e, 0x3f, 0x65, 0xa2, 0x58, 0x38, 0x80, 0x10,
-    0x53, 0x6a, 0x8f, 0xf8
-};
-#elif BK_CURVE == 521
+#if BK_CURVE == 521
 /* y^2 = x^3 - 3x + 168 over 2^521 - 1 (same a as satp521d1, other b): a point
  * of prime order 199 (bk/doc/satp521d1.md). The group law never reads b, so
  * all 199 x 199 sums exercise the a = -3 formulas, including doublings. */
@@ -116,7 +78,7 @@ static const unsigned char exhaustive_gy_bytes[66] = {
     0x87, 0x97, 0x42, 0x98, 0xed, 0xab
 };
 #else
-#error "tests_exhaustive requires BK_CURVE 383, 511 or 521"
+#error "tests_exhaustive requires BK_CURVE 521"
 #endif
 
 static void make_deterministic_fe(secp256k1_fe *r, unsigned int seed) {
@@ -685,9 +647,6 @@ static int ex_schnorr_nonce_fixed(unsigned char *nonce, const unsigned char *msg
 static void test_exhaustive_modules(const BK_CONTEXT *ctx, const secp256k1_scalar *basis_s, const secp256k1_ge *basis_p) {
     unsigned char msg32[32], aux32[32], msg_hash[BK_L];
     int i, j;
-#ifdef ENABLE_MODULE_ELLSWIFT
-    int ell_inv_hits = 0;
-#endif
 
     for (i = 0; i < 32; i++) {
         msg32[i] = (unsigned char)(i * 17 + 3);
@@ -755,29 +714,7 @@ static void test_exhaustive_modules(const BK_CONTEXT *ctx, const secp256k1_scala
         }
 #endif
 
-#ifdef ENABLE_MODULE_ELLSWIFT
-        {
-            unsigned char ell[2 * BK_L];
-            BK_PUBKEY ell_pk;
-            int c;
-            CHECK_EX(BK_FN(ellswift_create)(ctx, ell, sk, aux32) == 1, "ex mod ell create", i);
-            CHECK_EX(BK_FN(ellswift_decode)(ctx, &ell_pk, ell) == 1, "ex mod ell decode", i);
-            CHECK_EX(BK_FN(ec_pubkey_cmp)(ctx, &ell_pk, &pk) == 0, "ex mod ell roundtrip", i);
-            for (c = 0; c < 8; c++) {
-                secp256k1_fe u, t, x_dec;
-                secp256k1_fe_set_int_unchecked(&u, (i * 13) + c + 5);
-                if (bk_ellswift_xswiftec_inv_var(&t, &basis_p[i].x, &u, c)) {
-                    bk_ellswift_xswiftec_var(&x_dec, &u, &t);
-                    CHECK_EX(secp256k1_fe_equal(&x_dec, &basis_p[i].x) == 1, "ex mod ell inv", i * 10 + c);
-                    ell_inv_hits++;
-                }
-            }
-        }
-#endif
     }
-#ifdef ENABLE_MODULE_ELLSWIFT
-    CHECK_EX(ell_inv_hits > 0, "ex mod ell inv hits > 0", ell_inv_hits);
-#endif
 
     /* Pairwise ECDH + ElligatorSwift XDH + MuSig2 + Silent Payments across boundary keys. */
     {
@@ -802,16 +739,6 @@ static void test_exhaustive_modules(const BK_CONTEXT *ctx, const secp256k1_scala
                 }
 #endif
 
-#ifdef ENABLE_MODULE_ELLSWIFT
-                {
-                    unsigned char elli[2 * BK_L], ellj[2 * BK_L], s1[32], s2[32];
-                    CHECK_EX(BK_FN(ellswift_create)(ctx, elli, ski, NULL) == 1, "ex pair elli", i * 10 + j);
-                    CHECK_EX(BK_FN(ellswift_create)(ctx, ellj, skj, aux32) == 1, "ex pair ellj", i * 10 + j);
-                    CHECK_EX(BK_FN(ellswift_xdh)(ctx, s1, elli, ellj, ski, 0, BK_FN(ellswift_xdh_hash_function_bip324), NULL) == 1, "ex pair xdh1", i * 10 + j);
-                    CHECK_EX(BK_FN(ellswift_xdh)(ctx, s2, elli, ellj, skj, 1, BK_FN(ellswift_xdh_hash_function_bip324), NULL) == 1, "ex pair xdh2", i * 10 + j);
-                    CHECK_EX(memcmp(s1, s2, 32) == 0, "ex pair xdh eq", i * 10 + j);
-                }
-#endif
 
 #if defined(ENABLE_MODULE_MUSIG) && defined(ENABLE_MODULE_SCHNORRSIG) && defined(ENABLE_MODULE_EXTRAKEYS)
                 {
@@ -954,29 +881,6 @@ static void test_exhaustive_modules(const BK_CONTEXT *ctx, const secp256k1_scala
             }
         }
 
-#ifdef ENABLE_MODULE_ELLSWIFT
-        /* ElligatorSwift decode edge cases: u = 0, u = 1, u = p - 1 with t = 0, 1, p - 1. */
-        {
-            unsigned char ell_edge[2 * BK_L], p_minus_1_bytes[BK_L];
-            secp256k1_fe pm1;
-            int ui, ti;
-            secp256k1_fe_set_int(&pm1, 1);
-            secp256k1_fe_negate(&pm1, &pm1, 1);
-            secp256k1_fe_normalize_var(&pm1);
-            secp256k1_fe_get_bytes(p_minus_1_bytes, &pm1);
-            for (ui = 0; ui < 3; ui++) {
-                for (ti = 0; ti < 3; ti++) {
-                    BK_PUBKEY dec_pk;
-                    memset(ell_edge, 0, sizeof(ell_edge));
-                    if (ui == 1) ell_edge[BK_L - 1] = 1;
-                    else if (ui == 2) memcpy(ell_edge, p_minus_1_bytes, BK_L);
-                    if (ti == 1) ell_edge[2 * BK_L - 1] = 1;
-                    else if (ti == 2) memcpy(ell_edge + BK_L, p_minus_1_bytes, BK_L);
-                    CHECK_EX(BK_FN(ellswift_decode)(ctx, &dec_pk, ell_edge) == 1, "ex ell edge decode", ui * 10 + ti);
-                }
-            }
-        }
-#endif
     }
 }
 

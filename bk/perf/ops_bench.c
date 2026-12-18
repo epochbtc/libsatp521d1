@@ -3,11 +3,11 @@
  * file COPYING or https://www.opensource.org/licenses/mit-license.php.*
  ***********************************************************************/
 
-/* Times the main operations of satp521d1 next to bk511 and upstream
- * secp256k1: key generation, ECDSA sign and verify, Schnorr sign and verify
- * (BIP 340 for secp256k1, bip-bk-schnorr for the others) and ECDH. All three
- * libraries are linked into one binary through their public APIs; same
- * compiler, flags and timer. Usage: ops_bench [iters] [rounds]. */
+/* Times the main operations of satp521d1 next to upstream secp256k1: key
+ * generation, ECDSA sign and verify, Schnorr sign and verify (BIP 340 for
+ * secp256k1, bip-bk-schnorr for satp521d1) and ECDH. Both libraries are
+ * linked into one binary through their public APIs; same compiler, flags and
+ * timer. Usage: ops_bench [iters] [rounds]. */
 
 #include "bench_timer.h"
 
@@ -19,10 +19,6 @@
 #include "../../include/secp256k1_ecdh.h"
 #include "../../include/secp256k1_extrakeys.h"
 #include "../../include/secp256k1_schnorrsig.h"
-#include "../include/bk511.h"
-#include "../include/bk511_ecdh.h"
-#include "../include/bk511_extrakeys.h"
-#include "../include/bk511_schnorrsig.h"
 #include "../include/satp521d1.h"
 #include "../include/satp521d1_ecdh.h"
 #include "../include/satp521d1_extrakeys.h"
@@ -56,8 +52,7 @@ static void fill(unsigned char *b, size_t n, unsigned int seed) {
     (dst) = best_; \
 } while (0)
 
-/* bk511 and satp521d1 share one API shape; L is the scalar size, M the ECDSA
- * message size. */
+/* L is the scalar size, M the ECDSA message size. */
 #define DEFINE_BK_BENCH(PFX, UPFX, L, M) \
 static int bench_##PFX(double *out, int iters, int rounds) { \
     PFX##_context *ctx = PFX##_context_create(UPFX##_CONTEXT_NONE); \
@@ -90,7 +85,6 @@ static int bench_##PFX(double *out, int iters, int rounds) { \
     return ok; \
 }
 
-DEFINE_BK_BENCH(bk511, BK511, 64, 64)
 DEFINE_BK_BENCH(satp521d1, SATP521D1, 66, 64)
 
 static int bench_secp256k1(double *out, int iters, int rounds) {
@@ -125,8 +119,8 @@ static int bench_secp256k1(double *out, int iters, int rounds) {
 }
 
 int main(int argc, char **argv) {
-    double r[3][NOPS];
-    static const char *curve[3] = {"secp256k1", "bk511", "satp521d1"};
+    double r[2][NOPS];
+    static const char *curve[2] = {"secp256k1", "satp521d1"};
     int iters = argc > 1 ? atoi(argv[1]) : 20;
     int rounds = argc > 2 ? atoi(argv[2]) : 5;
     int c, o;
@@ -134,23 +128,22 @@ int main(int argc, char **argv) {
         fprintf(stderr, "Usage: %s [iters] [rounds]\n", argv[0]);
         return 1;
     }
-    if (!bench_secp256k1(r[0], iters, rounds) || !bench_bk511(r[1], iters, rounds) ||
-        !bench_satp521d1(r[2], iters, rounds)) {
+    if (!bench_secp256k1(r[0], iters, rounds) || !bench_satp521d1(r[1], iters, rounds)) {
         fprintf(stderr, "SELF-TEST FAILED: timings are not valid\n");
         return 1;
     }
-    if (sink != 3 * NOPS * rounds * iters * NKEYS) {
+    if (sink != 2 * NOPS * rounds * iters * NKEYS) {
         fprintf(stderr, "SELF-TEST FAILED: an operation returned 0 during timing\n");
         return 1;
     }
     printf("Microseconds per operation (best of %d rounds x %d x %d keys)\n\n", rounds, iters, NKEYS);
     printf("%-16s", "");
-    for (c = 0; c < 3; c++) printf(" %12s", curve[c]);
+    for (c = 0; c < 2; c++) printf(" %12s", curve[c]);
     printf(" %16s\n", "satp/secp");
     for (o = 0; o < NOPS; o++) {
         printf("%-16s", op_name[o]);
-        for (c = 0; c < 3; c++) printf(" %12.1f", r[c][o] / 1e3);
-        printf(" %16.1f\n", r[2][o] / r[0][o]);
+        for (c = 0; c < 2; c++) printf(" %12.1f", r[c][o] / 1e3);
+        printf(" %16.1f\n", r[1][o] / r[0][o]);
     }
     return 0;
 }

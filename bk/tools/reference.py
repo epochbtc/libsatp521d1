@@ -1,13 +1,16 @@
 #!/usr/bin/env python3
-"""Reference implementation: bk383 / bk511 / satp521d1 curves, Schnorr and
-ECDSA signatures.
+"""Reference implementation: the satp521d1 curve, Schnorr (bip-bk-schnorr)
+and ECDSA signatures.
 
 WARNING: Pure Python, variable-time, for specification and test vectors only.
 Do not use with real secret keys.
 
-bk383 and bk511 are y^2 = x^3 + b with a GLV endomorphism and use SHA-256.
 satp521d1 is y^2 = x^3 - 3x + b over 2^521 - 1, has no efficient
 endomorphism, and uses SHA-512 (tagged hashes, hash_wide, RFC 6979).
+
+Derived from libbkcurves' reference for its bk383 and bk511 curves
+(y^2 = x^3 + b with a GLV endomorphism, SHA-256); the Curve record keeps the
+optional fields (beta, lam, SHA-256) that such curves need.
 """
 
 import hashlib
@@ -33,32 +36,6 @@ class Curve:
     ecdsa_msg_bytes: Optional[int] = None  # ECDSA message length (default: size)
 
 
-BK383 = Curve(
-    name="BK383",
-    bits=383,
-    size=48,
-    p=2**383 - 1694677,
-    b=14,
-    n=0x7FFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFE9D3C5F38208F2DE0D5B2DC052A6530781D50115218DA2B2B,
-    gx=0x3,
-    gy=0x5D03D637B109E79873CC7854ABD9D351FBCB19B042897D1F8837103E47E5DB40163CEA4797FDE52CFE623D25F0A29458,
-    beta=0x2FC3BFAC54427934DF2D3FC5284614A5649F8BF7E95AB7EF046E45EAE2DBDEFDAEFB72C3D76297DF33551ABD4CC70FFF,
-    lam=0x5FF2A46A591F6F99F566DD53FC649FFE6FB1A9B63923AA0B9B5BF40A2788E7335FED8AC4D8809461F81F22E3D7172EB1,
-)
-
-BK511 = Curve(
-    name="BK511",
-    bits=511,
-    size=64,
-    p=2**511 - 66464101,
-    b=3,
-    n=0x7FFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFF6A919040BBFBD74532BAB8D8FB6D004D5407C095A8D60DB430FABBBA5BBD6C69,
-    gx=0x1,
-    gy=0x2,
-    beta=0x392F67A18414FA9C6B3F7E3B2567932EC1E3F5B4D86058DB182DCD2C4A984E46D4A261A0B077A6C5806BEE54D32C57204CFDF61A9716A2947CC42B41E670C85D,
-    lam=0x5ECF812E229F6D12699BA6127FF94BB7678EE749DD2132807812632105C7957DFBA964CCF900E480E25195E574A5F08AEAAB1B67E6A1218335D92307EAD1B890,
-)
-
 # satp521d1: P-521's field and a = -3; b is the smallest positive integer that
 # makes both the curve order and the twist order prime; G has the smallest
 # positive x on the curve, with even y.
@@ -76,7 +53,7 @@ SATP521D1 = Curve(
     ecdsa_msg_bytes=64,
 )
 
-CURVES = (BK383, BK511, SATP521D1)
+CURVES = (SATP521D1,)
 
 Point = Optional[Tuple[int, int]]  # None is the point at infinity
 
@@ -175,8 +152,7 @@ def hash_wide(C: Curve, tag: str, msg: bytes) -> bytes:
     """First L bytes of H(name/tag/0, msg) || H(name/tag/1, msg) || ...
 
     H is the curve's tagged hash. The pieces are independent tagged hashes of
-    the full input, as many as L needs: two SHA-256 pieces for bk383 (truncated
-    to 48 bytes) and bk511 (all 64), two SHA-512 pieces for satp521d1
+    the full input, as many as L needs: two SHA-512 pieces for satp521d1
     (truncated to 66 bytes).
     """
     out = b""
@@ -190,8 +166,8 @@ def hash_wide(C: Curve, tag: str, msg: bytes) -> bytes:
 def hash_to_scalar(C: Curve, tag: str, msg: bytes) -> int:
     """L bytes of hash_wide, masked to bitlen(n) bits, reduced mod n.
 
-    n is within 2^193 (bk383) / 2^256 (bk511) / 2^260 (satp521d1) of 2^bits, so
-    the reduction bias is below 2^-190 / 2^-255 / 2^-260.
+    n is within 2^260 of 2^bits for satp521d1, so
+    the reduction bias is below 2^-260.
     """
     v = int_from_bytes(hash_wide(C, tag, msg))
     return (v & ((1 << C.bits) - 1)) % C.n

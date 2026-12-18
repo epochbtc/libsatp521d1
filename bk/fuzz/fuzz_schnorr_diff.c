@@ -75,13 +75,7 @@ int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size) {
         const unsigned char *msg = data + BK_L + 32;
         size_t msglen = size - (BK_L + 32);
         BK_SCHNORRSIG_EXTRAPARAMS ep =
-#if BK_CURVE == 383
-            BK383_SCHNORRSIG_EXTRAPARAMS_INIT;
-#elif BK_CURVE == 511
-            BK511_SCHNORRSIG_EXTRAPARAMS_INIT;
-#else
             SATP521D1_SCHNORRSIG_EXTRAPARAMS_INIT;
-#endif
         ep.ndata = (void *)aux;
 
         FUZZ_CHECK(BK_FN(keypair_create)(ctx, &kp, data) == 1);

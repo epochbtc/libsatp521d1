@@ -76,14 +76,10 @@
  * overriding COMB_BLOCKS/COMB_TEETH requires running `make precompute-ecmult-gen`
  * with matching CFLAGS. */
 #  ifndef COMB_BLOCKS
-#    if BK_CURVE == 383
-#      define COMB_BLOCKS 16
-#    elif BK_CURVE == 511
-#      define COMB_BLOCKS 22
-#    elif BK_CURVE == 521
+#    if BK_CURVE == 521
 #      define COMB_BLOCKS 22
 #    else
-#      error "ecmult_gen.h needs BK_CURVE 383, 511 or 521"
+#      error "ecmult_gen.h needs BK_CURVE 521"
 #    endif
 #    ifdef DEBUG_CONFIG
 #      pragma message DEBUG_CONFIG_MSG("COMB_BLOCKS undefined, assuming default value")

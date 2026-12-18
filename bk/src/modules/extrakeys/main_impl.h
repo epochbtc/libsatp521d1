@@ -8,17 +8,11 @@
 #ifndef BK_MODULE_EXTRAKEYS_MAIN_H
 #define BK_MODULE_EXTRAKEYS_MAIN_H
 
-#if BK_CURVE == 383
-#include "../../../include/bk383_extrakeys.h"
-#define BK_KEYPAIR bk383_keypair
-#elif BK_CURVE == 511
-#include "../../../include/bk511_extrakeys.h"
-#define BK_KEYPAIR bk511_keypair
-#elif BK_CURVE == 521
+#if BK_CURVE == 521
 #include "../../../include/satp521d1_extrakeys.h"
 #define BK_KEYPAIR satp521d1_keypair
 #else
-#error "extrakeys requires BK_CURVE 383, 511 or 521"
+#error "extrakeys requires BK_CURVE 521"
 #endif
 
 static void secp256k1_keypair_save(BK_KEYPAIR *keypair, const secp256k1_scalar *sk, secp256k1_ge *pk) {

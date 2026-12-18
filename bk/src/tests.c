@@ -18,13 +18,7 @@
 #include "group_impl.h"
 #endif
 
-#if BK_CURVE == 383
-#include "testdata/bk383.h"
-#define CURVE_NAME "bk383"
-#elif BK_CURVE == 511
-#include "testdata/bk511.h"
-#define CURVE_NAME "bk511"
-#elif BK_CURVE == 521
+#if BK_CURVE == 521
 #include "testdata/satp521d1.h"
 #define CURVE_NAME "satp521d1"
 #else

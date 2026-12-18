@@ -31,7 +31,7 @@
  * generation (4M+2S per entry), window 6 pays off for bk511's 255-bit half
  * scalars; 5 remains optimal for bk383's 191-bit half scalars. satp521d1 has
  * no endomorphism, so its scalars are full 521-bit ones and window 6 is used. */
-#  if BK_CURVE == 511 || BK_CURVE == 521
+#  if BK_CURVE == 521
 #    define WINDOW_A 6
 #  else
 #    define WINDOW_A 5

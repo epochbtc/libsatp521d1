@@ -1,5 +1,5 @@
 /* libFuzzer target: Silent Payments label parsing, tampered prevouts_summary
- * rejection, and end-to-end sender/recipient/label scanning for bk383/bk511. */
+ * rejection, and end-to-end sender/recipient/label scanning for satp521d1. */
 
 #include <stddef.h>
 #include <stdint.h>

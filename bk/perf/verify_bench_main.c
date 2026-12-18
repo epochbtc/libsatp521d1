@@ -3,7 +3,7 @@
  * file COPYING or https://www.opensource.org/licenses/mit-license.php.*
  ***********************************************************************/
 
-/* Schnorr verification: bk383, bk511 and satp521d1 against upstream secp256k1 (BIP 340),
+/* Schnorr verification: satp521d1 against upstream secp256k1 (BIP 340),
  * same compiler, flags and harness. Usage: verify_bench [iters] [rounds]. */
 
 #include "bench_timer.h"
@@ -12,11 +12,9 @@
 #include <stdlib.h>
 
 void bench_verify_secp256k1(struct verify_bench_result *out, int iters, int rounds);
-void bench_verify_bk383(struct verify_bench_result *out, int iters, int rounds);
-void bench_verify_bk511(struct verify_bench_result *out, int iters, int rounds);
 void bench_verify_satp521d1(struct verify_bench_result *out, int iters, int rounds);
 
-#define ROWS 4
+#define ROWS 2
 
 static int parse_pos_int(const char *s, const char *label, long max_val) {
     char *end = NULL;
@@ -35,7 +33,7 @@ static int parse_pos_int(const char *s, const char *label, long max_val) {
 
 int main(int argc, char **argv) {
     struct verify_bench_result r[ROWS];
-    static const char *name[ROWS] = {"secp256k1 (BIP 340)", "bk383", "bk511", "satp521d1"};
+    static const char *name[ROWS] = {"secp256k1 (BIP 340)", "satp521d1"};
     int iters, rounds;
     int i, bad = 0;
 
@@ -48,9 +46,7 @@ int main(int argc, char **argv) {
     rounds = argc > 2 ? parse_pos_int(argv[2], "rounds", 500L) : 7;
 
     bench_verify_secp256k1(&r[0], iters, rounds);
-    bench_verify_bk383(&r[1], iters, rounds);
-    bench_verify_bk511(&r[2], iters, rounds);
-    bench_verify_satp521d1(&r[3], iters, rounds);
+    bench_verify_satp521d1(&r[1], iters, rounds);
     for (i = 0; i < ROWS; i++) {
         if (r[i].ok == 0) {
             fprintf(stderr, "SELF-TEST FAILED for %s: timings are not valid\n", name[i]);

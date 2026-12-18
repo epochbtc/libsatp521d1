@@ -1,17 +1,14 @@
 #!/usr/bin/env python3
-"""Verify parity and consistency across bk/include/bk383*.h and bk511*.h.
+"""Check the public headers bk/include/satp521d1*.h.
 
 Checks:
-1. All 9 public headers exist for both bk383 and bk511.
-2. Stripping comments, every bk383*.h declaration matches its bk511*.h twin
-   after curve-parameter substitution (names, byte lengths, struct sizes,
-   and Schnorr extraparams magic).
-3. Documented prime/curve constants in bk*_ellswift.h match tools/gen_curve.py.
-4. No C++ // comments and no comment lines > 80 chars (excluding unbreakable
-   hex order constants).
+1. All 8 public headers exist.
+2. No C++ // comments and no comment lines > 80 chars (excluding unbreakable
+   hex constants).
+3. With --check-exports: every symbol declared with SATP521D1_API is exported
+   by the static archive, and the archive exports no other global symbol.
 """
 
-import difflib
 import os
 import re
 import subprocess
@@ -21,9 +18,6 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 BK_DIR = os.path.dirname(HERE)
 INC_DIR = os.path.join(BK_DIR, "include")
 
-sys.path.insert(0, HERE)
-import reference as ref  # noqa: E402
-
 SUFFIXES = [
     ".h",
     "_preallocated.h",
@@ -32,38 +26,12 @@ SUFFIXES = [
     "_extrakeys.h",
     "_schnorrsig.h",
     "_musig.h",
-    "_ellswift.h",
     "_silentpayments.h",
 ]
 
 
 def strip_comments(text):
     return re.sub(r"/\*.*?\*/", "", text, flags=re.S)
-
-
-def normalize_383_to_511(code):
-    # Single-pass regex substitution prevents cascading replacements (e.g. 97 in rfc6979).
-    code = code.replace("BK383", "BK511").replace("bk383", "bk511")
-    code = code.replace("0xb3, 0x83", "0xb5, 0x11")
-    size_map = {
-        "276": "356",
-        "196": "260",
-        "149": "197",
-        "145": "193",
-        "144": "192",
-        "102": "135",
-        "100": "132",
-        "97": "129",
-        "96": "128",
-        "52": "68",
-        "49": "65",
-        "48": "64",
-    }
-    pattern = re.compile(r"(?<![0-9])(" + "|".join(size_map.keys()) + r")(?![0-9])")
-    code = pattern.sub(lambda m: size_map[m.group(1)], code)
-    # Strip leading/trailing whitespace on each non-empty line for comparison
-    # (note: comments are stripped above, so prose wording is not diffed here).
-    return "\n".join(line.strip() for line in code.splitlines() if line.strip())
 
 
 def check_style(path, text):
@@ -78,47 +46,16 @@ def check_style(path, text):
     return errors
 
 
-def check_ellswift_constants():
-    errors = []
-    for cname, curve in [("bk383", ref.BK383), ("bk511", ref.BK511)]:
-        p = curve.p
-        bits = curve.bits
-        b_val = curve.b
-        c_val = (1 << bits) - p
-        beta = curve.beta
-        big_c = (2 * beta + 1) % p
-        path = os.path.join(INC_DIR, "%s_ellswift.h" % cname)
-        with open(path) as f:
-            text = f.read()
-        expected_p = "p = 2^%d - %d, b = %d" % (bits, c_val, b_val)
-        if expected_p not in text:
-            errors.append("%s: missing expected prime/b spec %r" % (path, expected_p))
-        # Match full hex literals spanning anchored `* <hex>` continuation lines.
-        hex_chunks = re.findall(r"0x[0-9a-fA-F]+(?:\n\s*\*\s+[0-9a-fA-F]+)*", text)
-        parsed = set()
-        for h in hex_chunks:
-            digits = re.sub(r"[^0-9a-fA-F]", "", h.replace("0x", ""))
-            if len(digits) >= 90:
-                parsed.add(int(digits, 16))
-        if beta not in parsed:
-            errors.append("%s: documented beta does not match reference.py" % path)
-        if big_c not in parsed:
-            errors.append("%s: documented C = 2*beta+1 mod p does not match reference.py" % path)
-    return errors
-
-
 def declared_api_symbols(cname):
-    """Extract all BK{383,511}_API symbol names declared across all 9 public headers."""
+    """Extract all <CURVE>_API symbol names declared across the public headers."""
     prefix = cname.upper() + "_API"
     sym_re = re.compile(r"\b(" + cname + r"_[a-zA-Z0-9_]+)\s*(?:\(|;)")
     syms = set()
     for suf in SUFFIXES:
         path = os.path.join(INC_DIR, cname + suf)
-        if cname == "satp521d1" and suf == "_ellswift.h":
-            continue
         with open(path) as f:
             code = strip_comments(f.read())
-        # Collapse multi-line declarations starting with BK{383,511}_API up to ';'.
+        # Collapse multi-line declarations starting with <CURVE>_API up to ';'.
         for m in re.finditer(r"\b" + prefix + r"\b[^;]*;", code, flags=re.S):
             decl = m.group(0)
             # Match function/object name immediately preceding '(' or ';'.
@@ -128,12 +65,10 @@ def declared_api_symbols(cname):
     return syms
 
 
-def check_archive_exports(nm_bin, lib383, lib511, libsatp=None):
+def check_archive_exports(nm_bin, libsatp):
     """Verify every declared public symbol is exported and no unexpected globals exist."""
     errors = []
-    libs = [("bk383", lib383), ("bk511", lib511)]
-    if libsatp is not None:
-        libs.append(("satp521d1", libsatp))
+    libs = [("satp521d1", libsatp)]
     for cname, lib in libs:
         res = subprocess.run([nm_bin, "-g", "--defined-only", lib],
                              stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
@@ -176,48 +111,22 @@ def check_archive_exports(nm_bin, lib383, lib511, libsatp=None):
 def main():
     errors = []
     for suf in SUFFIXES:
-        p383 = os.path.join(INC_DIR, "bk383" + suf)
-        p511 = os.path.join(INC_DIR, "bk511" + suf)
-        texts = {}
-        for p in (p383, p511):
-            if not os.path.exists(p):
-                errors.append("Missing header: %s" % p)
-                continue
-            with open(p) as f:
-                texts[p] = f.read()
-            errors.extend(check_style(p, texts[p]))
-        if p383 in texts and p511 in texts:
-            c383 = normalize_383_to_511(strip_comments(texts[p383]))
-            c511 = "\n".join(line.strip() for line in strip_comments(texts[p511]).splitlines() if line.strip())
-            if c383 != c511:
-                diff = "\n".join(difflib.unified_diff(c383.splitlines(), c511.splitlines(), p383, p511, n=1, lineterm=""))
-                errors.append("API declaration mismatch between %s and %s:\n%s" % (p383, p511, diff))
-    errors.extend(check_ellswift_constants())
-    # satp521d1: the same header set except ellswift (not built for a = -3).
-    # Its declarations differ from bk383/bk511 in sizes, the ECDSA message
-    # length and the hash names, so only presence and style are checked here;
-    # test_link.c and the export check below cover the API.
-    n_satp = 0
-    for suf in SUFFIXES:
-        if suf == "_ellswift.h":
-            continue
         p = os.path.join(INC_DIR, "satp521d1" + suf)
         if not os.path.exists(p):
             errors.append("Missing header: %s" % p)
             continue
         with open(p) as f:
             errors.extend(check_style(p, f.read()))
-        n_satp += 1
-    if len(sys.argv) in (5, 6) and sys.argv[1] == "--check-exports":
-        errors.extend(check_archive_exports(*sys.argv[2:]))
+    if len(sys.argv) == 4 and sys.argv[1] == "--check-exports":
+        errors.extend(check_archive_exports(sys.argv[2], sys.argv[3]))
     elif len(sys.argv) > 1:
-        print("Usage: check_headers.py [--check-exports <nm> <libbk383.a> <libbk511.a> [<libsatp521d1.a>]]", file=sys.stderr)
+        print("Usage: check_headers.py [--check-exports <nm> <libsatp521d1.a>]", file=sys.stderr)
         return 2
     if errors:
         for e in errors:
             print("FAIL:", e, file=sys.stderr)
         return 1
-    print("check_headers: all %d public headers consistent and clean" % (len(SUFFIXES) * 2 + n_satp))
+    print("check_headers: all %d public headers clean" % len(SUFFIXES))
     return 0
 
 

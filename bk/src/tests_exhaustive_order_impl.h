@@ -5,9 +5,9 @@
  * file COPYING or https://www.opensource.org/licenses/mit-license.php.*
  ***********************************************************************/
 
-/* True upstream-style EXHAUSTIVE_TEST_ORDER small-order exhaustive test suite
- * for bk383 and bk511. Included from bk/src/tests_exhaustive.c when compiled
- * with -DEXHAUSTIVE_TEST_ORDER=<7|19|43|97>. */
+/* True upstream-style EXHAUSTIVE_TEST_ORDER small-order exhaustive test suite.
+ * Included from bk/src/tests_exhaustive.c when compiled with
+ * -DEXHAUSTIVE_TEST_ORDER=<7|13|199> (the groups of bk/doc/satp521d1.md). */
 
 #include <stdio.h>
 #include <stdlib.h>
@@ -526,13 +526,7 @@ static void ex_test_ecdh(const BK_CONTEXT *ctx, const secp256k1_ge *group) {
 #endif
 
 #ifdef ENABLE_MODULE_SCHNORRSIG
-#if BK_CURVE == 383
-#define BK_EX_SCHNORR_EP_INIT BK383_SCHNORRSIG_EXTRAPARAMS_INIT
-#elif BK_CURVE == 511
-#define BK_EX_SCHNORR_EP_INIT BK511_SCHNORRSIG_EXTRAPARAMS_INIT
-#else
 #define BK_EX_SCHNORR_EP_INIT SATP521D1_SCHNORRSIG_EXTRAPARAMS_INIT
-#endif
 static void ex_test_schnorrsig(const BK_CONTEXT *ctx) {
     int d, k;
     unsigned char msg[32];
@@ -657,36 +651,6 @@ static void ex_test_musig(const BK_CONTEXT *ctx) {
 }
 #endif
 
-#ifdef ENABLE_MODULE_ELLSWIFT
-static void ex_test_ellswift(const BK_CONTEXT *ctx, const secp256k1_ge *group) {
-    int a, b;
-    unsigned char ell[EXHAUSTIVE_TEST_ORDER][2 * BK_L];
-    unsigned char sk[EXHAUSTIVE_TEST_ORDER][BK_L];
-
-    for (a = 1; a < EXHAUSTIVE_TEST_ORDER; a++) {
-        BK_PUBKEY dec;
-        secp256k1_ge ge;
-        ex_scalar_bytes(sk[a], a);
-        CHECK_EX(BK_FN(ellswift_create)(ctx, ell[a], sk[a], NULL) == 1, "ex ellswift create", a);
-        CHECK_EX(BK_FN(ellswift_decode)(ctx, &dec, ell[a]) == 1, "ex ellswift decode", a);
-        CHECK_EX(secp256k1_pubkey_load(ctx, &ge, &dec) == 1, "ex ellswift load", a);
-        CHECK_EX(secp256k1_fe_equal(&ge.x, &group[a].x), "ex ellswift x eq", a);
-    }
-
-    for (a = 1; a < EXHAUSTIVE_TEST_ORDER; a++) {
-        for (b = 1; b < EXHAUSTIVE_TEST_ORDER; b++) {
-            unsigned char s1[32], s2[32];
-            CHECK_EX(BK_FN(ellswift_xdh)(ctx, s1, ell[a], ell[b], sk[a], 0,
-                                         BK_FN(ellswift_xdh_hash_function_bip324), NULL) == 1,
-                     "ex ellswift xdh 1", a * EXHAUSTIVE_TEST_ORDER + b);
-            CHECK_EX(BK_FN(ellswift_xdh)(ctx, s2, ell[a], ell[b], sk[b], 1,
-                                         BK_FN(ellswift_xdh_hash_function_bip324), NULL) == 1,
-                     "ex ellswift xdh 2", a * EXHAUSTIVE_TEST_ORDER + b);
-            CHECK_EX(memcmp(s1, s2, 32) == 0, "ex ellswift xdh sym", a * EXHAUSTIVE_TEST_ORDER + b);
-        }
-    }
-}
-#endif
 
 #ifdef ENABLE_MODULE_SILENTPAYMENTS
 static void ex_test_silentpayments(const BK_CONTEXT *ctx) {
@@ -819,9 +783,6 @@ int main(void) {
 #endif
 #ifdef ENABLE_MODULE_MUSIG
     ex_test_musig(ctx);
-#endif
-#ifdef ENABLE_MODULE_ELLSWIFT
-    ex_test_ellswift(ctx, group);
 #endif
 #ifdef ENABLE_MODULE_SILENTPAYMENTS
     ex_test_silentpayments(ctx);
