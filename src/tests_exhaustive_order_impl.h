@@ -252,7 +252,7 @@ static void ex_test_ecmult(const SATP_CONTEXT *ctx, const secp256k1_ge *group, c
         CHECK_EX(secp256k1_gej_eq_ge_var(&rj, &group[i]), "ex ecmult_gen", i);
     }
 
-    /* ecmult_const and ecmult_const_xonly: all (i, j) in [0, EXHAUSTIVE_TEST_ORDER)^2 */
+    /* ecmult_const: all (i, j) in [0, EXHAUSTIVE_TEST_ORDER)^2 */
     for (j = 0; j < EXHAUSTIVE_TEST_ORDER; j++) {
         for (i = 0; i < EXHAUSTIVE_TEST_ORDER; i++) {
             secp256k1_scalar sc;
