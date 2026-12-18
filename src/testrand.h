@@ -5,7 +5,7 @@
  * file COPYING or https://www.opensource.org/licenses/mit-license.php.*
  ***********************************************************************/
 
-/* Self-contained seeded PRNG for bk tests (Xoshiro256++ + SplitMix64 seeding).
+/* Self-contained seeded PRNG for the tests (Xoshiro256++ + SplitMix64 seeding).
  * Mirrors upstream src/testrand_impl.h without requiring secp256k1_context_static,
  * so it can be used from tests.c (including SATP_CURVE=256), test_verify.c, and
  * tests_exhaustive.c under strict C89, C++, MSVC, and MinGW. */

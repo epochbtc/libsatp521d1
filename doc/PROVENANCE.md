@@ -15,7 +15,7 @@ it ([COPYING](../COPYING)).
    `tools/check_upstream_sync.py` checks the vendored ones.
 
 2. **libbkcurves** by reardencode
-   (<https://github.com/rbitcoin-org/libbkcurves>). It added the `bk/`
+   (<https://github.com/rbitcoin-org/libbkcurves>). It added a `bk/`
    directory: a copy of libsecp256k1 made generic over the curve (a
    generated field of N limbs for primes `2^K - c`, generic scalars,
    safegcd with generated constants, curve-prefixed symbols, full `(x, y)`
@@ -29,8 +29,9 @@ it ([COPYING](../COPYING)).
    SHA-512 throughout, ECDSA with RFC 6979 over HMAC-SHA512, and the tests
    and tools for them. It then removed bk383 and bk511 (their headers,
    tables, test data, vectors, field emitters and CI) and the ElligatorSwift
-   module, which only those `a = 0` curves could use. The code paths for
-   curves with an endomorphism are still in the tree but are not compiled
-   for satp521d1. The directory is still called `bk/`.
+   module, which only those `a = 0` curves could use, and then the code
+   paths for curves with an endomorphism, `a = 0` and SHA-256. The library
+   moved from `bk/` to the repository root, its internal `bk_` names became
+   `satp_`, and upstream's tree was reduced to the files in `secp256k1/`.
 
 For bk383, bk511 and their specifications, use libbkcurves.

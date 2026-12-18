@@ -9,7 +9,7 @@ Run `python3 tools/check_upstream_sync.py` after any upstream rebase or cherry-p
 ## Vendored upstream files (`secp256k1/`, unmodified)
 
 `secp256k1/` holds exactly the upstream files this library uses: the headers
-`src` includes from upstream (hashing, utilities, int128, checkmem,
+the library's `src/` includes from upstream (hashing, utilities, int128, checkmem,
 scratch), and what the secp256k1 comparison builds need (`src/secp256k1.c`
 with the extrakeys, schnorrsig and ECDH modules, its precomputed tables,
 and the public headers), plus upstream's `COPYING`. The rest of upstream's
@@ -80,11 +80,11 @@ there, and that every upstream header `src` reaches is listed.
 | `secp256k1/src/util.h` | `3a8797debe09271ebc3a9519e16d6a8fba2d48c3` |
 | `secp256k1/src/util_local_visibility.h` | `8912a64d1da75c04c831c27170de3161cf5d373b` |
 
-## Curve-Parameterized / Adapted Files in `src`
+## Library files adapted from upstream
 
 These files were originally derived from upstream `v0.8.0` (`6e2c8bc`) by libbkcurves and adapted for its `bk383` (`L = 48`) and `bk511` (`L = 64`) curves, with post-0.8.0 fixes synced to `813a75e`; libsatp521d1 adapted them to satp521d1 (`L = 66`) and removed bk383 and bk511. The hashes identify the upstream counterpart at `813a75e` for provenance; most counterparts are not vendored:
 
-| `src` path | Upstream counterpart | `813a75e` git blob SHA-1 |
+| Library `src/` path | Upstream counterpart (libsecp256k1) | `813a75e` git blob SHA-1 |
 |---|---|---|
 | `satp521d1_impl.h`, `satp521d1.c` | `src/secp256k1.c` | `bdad19ec8a70af3e18284e48baf0bcf21984b6c4` |
 | `field.h` | `src/field.h` | `46069e0bf616c62cb57f191d9b7c0e5c6d5c489e` |

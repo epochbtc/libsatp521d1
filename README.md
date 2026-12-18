@@ -68,8 +68,11 @@ SHA-512 outputs.
 
 ## Building and testing
 
-A C89 compiler and GNU make are enough; Python 3
-is needed only to regenerate files and for the differential test.
+A C89 compiler and GNU make are enough; Python 3 is needed only to
+regenerate files and for the differential test. The library is in
+`include/` and `src/`; `secp256k1/` holds the few unmodified upstream
+libsecp256k1 files it uses. [doc/DEVELOPMENT.md](doc/DEVELOPMENT.md)
+describes the layout, the tests and how to regenerate the generated files.
 
 ```sh
 make -j4 check                  # all tests, plus a cross-check of the generic field code at secp256k1's size

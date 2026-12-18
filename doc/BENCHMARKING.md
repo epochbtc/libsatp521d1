@@ -6,7 +6,6 @@ this repository with the same compiler, flags and timing harness.
 ## Run it
 
 ```sh
-cd bk
 ./bench.sh
 ```
 
