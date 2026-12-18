@@ -25,8 +25,63 @@ static const unsigned char satp_schnorr_aux_tag[] = SATP_NAME "/aux";
 static const unsigned char satp_schnorr_nonce_algo[] = SATP_NAME "/nonce";
 static const unsigned char schnorrsig_extraparams_magic[4] = SATP_SCHNORRSIG_EXTRAPARAMS_MAGIC_INIT;
 
-/* SHA-512 curves: the challenge goes through satp_hash_wide with this tag. */
-static const unsigned char satp_schnorr_challenge_tag[] = SATP_NAME "/challenge";
+/* Precomputed SHA-512 midstates after hashing the 128-byte tag block
+ * SHA512(tag) || SHA512(tag) for satp521d1's fixed Schnorr tags. */
+static const uint64_t satp_midstate_aux_0[8] = {
+    0xd9a50ead6935e1b1ULL, 0xf911c1af53d2cbc6ULL, 0x3dc83d34805f81bcULL, 0x0ce7956c592ffcd5ULL,
+    0x7a2e0fb8adff042dULL, 0x10071bf771483621ULL, 0xacb5a8ed6e2f4218ULL, 0x70173939c4d34218ULL
+};
+static const uint64_t satp_midstate_aux_1[8] = {
+    0x5e6000de9a28ef0bULL, 0xfcac3cc201b10561ULL, 0x2f78d4153cf1bbdaULL, 0x197d75acf9dcd1b2ULL,
+    0x3a2fa1e876de05c0ULL, 0x38f93c769f47ee56ULL, 0x922952c2c0bab492ULL, 0x6050a7eba58919c6ULL
+};
+static const uint64_t satp_midstate_nonce_0[8] = {
+    0xff0195c57e08b494ULL, 0xd8261cb67daf1321ULL, 0x14a6e65709b25609ULL, 0x21a6787a437d758eULL,
+    0x3cf50bf2789cdd1eULL, 0x5a6acfa1d6be93abULL, 0x57036b48a8d7bd9aULL, 0x6c5e8322d974020fULL
+};
+static const uint64_t satp_midstate_nonce_1[8] = {
+    0x7524735eeba83aacULL, 0xde2164e1c96ff821ULL, 0x43444eb3171c5febULL, 0x168194a81baa5658ULL,
+    0x4e5c56e6ffa43ac0ULL, 0x44751032158a590dULL, 0xf21f3ad16abfbbbaULL, 0xe7bf77ec3ddacddcULL
+};
+static const uint64_t satp_midstate_challenge_0[8] = {
+    0xd067081074cc76a0ULL, 0x9d68d940806acd53ULL, 0xa6b3446dcd983eb2ULL, 0x444dfc41b1d67512ULL,
+    0x4111707546e4215cULL, 0x709b541385782564ULL, 0x52ae185a75b67eeeULL, 0x77f1301a8e088aafULL
+};
+static const uint64_t satp_midstate_challenge_1[8] = {
+    0xc1ace59584e43ba4ULL, 0x4f0d8d7d944af1daULL, 0x9dc7946610daf8d1ULL, 0x1990a41e09fdd4e9ULL,
+    0x262551a48e0e5a01ULL, 0x3f997c729c1877e8ULL, 0xd0f2403f834a5095ULL, 0x9d6dae785ac5b83eULL
+};
+
+static void satp_hash_wide_midstate(
+    unsigned char *out,
+    const uint64_t mid0[8],
+    const uint64_t mid1[8],
+    const unsigned char *const *piece,
+    const size_t *piecelen,
+    size_t n
+) {
+    satp_sha512 sha;
+    unsigned char h1[64];
+    size_t i;
+
+    STATIC_ASSERT(SATP_L > 64 && SATP_L <= 128);
+
+    satp_sha512_initialize_midstate(&sha, 128, mid0);
+    for (i = 0; i < n; i++) {
+        satp_sha512_write(&sha, piece[i], piecelen[i]);
+    }
+    satp_sha512_finalize(&sha, out);
+
+    satp_sha512_initialize_midstate(&sha, 128, mid1);
+    for (i = 0; i < n; i++) {
+        satp_sha512_write(&sha, piece[i], piecelen[i]);
+    }
+    satp_sha512_finalize(&sha, h1);
+    memcpy(out + 64, h1, SATP_L - 64);
+
+    satp_sha512_clear(&sha);
+    secp256k1_memclear_explicit(h1, sizeof(h1));
+}
 
 static int nonce_function_bkschnorr_impl(
     const secp256k1_hash_ctx *hash_ctx,
@@ -61,7 +116,7 @@ static int nonce_function_bkschnorr_impl(
     }
 
     aux_piece = (data != NULL) ? (const unsigned char *)data : zero_aux;
-    satp_hash_wide(hash_ctx, mask, satp_schnorr_aux_tag, sizeof(satp_schnorr_aux_tag) - 1, &aux_piece, &aux_len, 1);
+    satp_hash_wide_midstate(mask, satp_midstate_aux_0, satp_midstate_aux_1, &aux_piece, &aux_len, 1);
     for (i = 0; i < SATP_L; i++) {
         masked_key[i] = (unsigned char)(key[i] ^ mask[i]);
     }
@@ -69,7 +124,13 @@ static int nonce_function_bkschnorr_impl(
     piece[0] = masked_key; len[0] = SATP_L;
     piece[1] = pk;         len[1] = SATP_L;
     piece[2] = msg;        len[2] = msglen;
-    satp_hash_wide(hash_ctx, nonce, algo, algolen, piece, len, msglen ? 3 : 2);
+    if (algolen == sizeof(satp_schnorr_nonce_algo) - 1 &&
+        memcmp(algo, satp_schnorr_nonce_algo, algolen) == 0) {
+        satp_hash_wide_midstate(nonce, satp_midstate_nonce_0, satp_midstate_nonce_1,
+                                piece, len, msglen ? 3 : 2);
+    } else {
+        satp_hash_wide(hash_ctx, nonce, algo, algolen, piece, len, msglen ? 3 : 2);
+    }
     /* Mask to SATP_SC_BITS bits to match bip-bk-schnorr hash_to_scalar (the
      * top seven bits are cleared). The curve order satisfies
      * 2^SATP_SC_BITS - n < 2^260, so reducing mod n has statistical bias
@@ -117,11 +178,12 @@ static void satp_schnorrsig_challenge(
     unsigned char buf[SATP_L];
 
     STATIC_ASSERT(SATP_SC_BITS == 8 * SATP_L - SATP_SPARE_BITS);
+    (void)hash_ctx;
     piece[0] = r;   len[0] = SATP_L;
     piece[1] = pk;  len[1] = SATP_L;
     piece[2] = msg; len[2] = msglen;
-    satp_hash_wide(hash_ctx, buf, satp_schnorr_challenge_tag, sizeof(satp_schnorr_challenge_tag) - 1,
-                 piece, len, msglen ? 3 : 2);
+    satp_hash_wide_midstate(buf, satp_midstate_challenge_0, satp_midstate_challenge_1,
+                            piece, len, msglen ? 3 : 2);
     buf[0] &= SATP_TOP_BYTE_MASK;
     secp256k1_scalar_set_bytes(e, buf, NULL);
 }
@@ -247,16 +309,20 @@ int SATP_FN(schnorrsig_sign_custom)(
     return satp_schnorrsig_sign_internal(ctx, sig, msg, msglen, keypair, noncefp, ndata);
 }
 
-/* Verification: R' = s*G - e*P with one Strauss ecmult. */
-static SATP_NOINLINE int satp_schnorr_verify_2d(
-    const secp256k1_ge *rge,
+/* Verification: R' = s*G - e*P with one Strauss ecmult, avoiding fe_sqrt on R.
+ * Since G and P are valid curve points, R' is on the curve (and in the subgroup),
+ * so matching x(R') == rx and parity(y(R')) == r_odd is equivalent to decoding R
+ * via square root and checking R' == R. */
+static SATP_NOINLINE int satp_schnorr_verify_xo(
+    const secp256k1_fe *rx,
+    int r_odd,
     const secp256k1_ge *pk,
     const secp256k1_scalar *e_in,
     const secp256k1_scalar *s
 ) {
     secp256k1_scalar e;
     secp256k1_gej pkj, rj;
-    secp256k1_ge rcheck;
+    secp256k1_fe zinv, z2, z3, ry;
 
     secp256k1_scalar_negate(&e, e_in);
     secp256k1_gej_set_ge(&pkj, pk);
@@ -264,13 +330,28 @@ static SATP_NOINLINE int satp_schnorr_verify_2d(
     if (secp256k1_gej_is_infinity(&rj)) {
         return 0;
     }
-    secp256k1_ge_set_gej_var(&rcheck, &rj);
-    /* rge->y from ge_set_xo_var may be unnormalized (magnitude 2 after tight
-     * negation), so compare full affine coordinates mod p rather than calling
-     * fe_is_odd(&rge->y). Argument order matters: ge_eq_var weakly normalizes
-     * its first arg (rcheck, mag 1) and calls fe_equal(tmp, b) allowing b
-     * (rge, mag <= 2) up to magnitude 30. */
-    return secp256k1_ge_eq_var(&rcheck, rge);
+    if (!secp256k1_gej_eq_x_var(rx, &rj)) {
+        return 0;
+    }
+    secp256k1_fe_inv_var(&zinv, &rj.z);
+    satp_fe_sqr_low(&z2, &zinv);
+    satp_fe_mul_low(&z3, &z2, &zinv);
+    satp_fe_mul_low(&ry, &z3, &rj.y);
+    secp256k1_fe_normalize_var(&ry);
+    return secp256k1_fe_is_odd(&ry) == r_odd;
+}
+
+static SATP_NOINLINE int satp_schnorr_verify_2d(
+    const secp256k1_ge *rge,
+    const secp256k1_ge *pk,
+    const secp256k1_scalar *e_in,
+    const secp256k1_scalar *s
+) {
+    secp256k1_fe rx = rge->x;
+    secp256k1_fe ry = rge->y;
+    secp256k1_fe_normalize_var(&rx);
+    secp256k1_fe_normalize_var(&ry);
+    return satp_schnorr_verify_xo(&rx, secp256k1_fe_is_odd(&ry), pk, e_in, s);
 }
 
 int SATP_FN(schnorrsig_verify)(
@@ -281,9 +362,11 @@ int SATP_FN(schnorrsig_verify)(
     const SATP_PUBKEY *pubkey
 ) {
     secp256k1_scalar s, e;
-    secp256k1_ge pk, rge;
+    secp256k1_ge pk;
+    secp256k1_fe rx;
+    unsigned char rbuf[SATP_L];
     unsigned char pk_enc[SATP_L];
-    int over;
+    int over, r_odd;
 
     VERIFY_CHECK(ctx != NULL);
     ARG_CHECK(sig != NULL);
@@ -294,7 +377,10 @@ int SATP_FN(schnorrsig_verify)(
     if (over) {
         return 0;
     }
-    if (!secp256k1_eckey_pubkey_parse(&rge, sig, SATP_L)) {
+    r_odd = sig[0] >> 7;
+    memcpy(rbuf, sig, SATP_L);
+    rbuf[0] &= 0x7f;
+    if (!secp256k1_fe_set_bytes_limit(&rx, rbuf)) {
         return 0;
     }
     if (!secp256k1_pubkey_load(ctx, &pk, pubkey)) {
@@ -304,8 +390,7 @@ int SATP_FN(schnorrsig_verify)(
 
     satp_schnorrsig_challenge(secp256k1_get_hash_context(ctx), &e, sig, pk_enc, msg, msglen);
 
-
-    return satp_schnorr_verify_2d(&rge, &pk, &e, &s);
+    return satp_schnorr_verify_xo(&rx, r_odd, &pk, &e, &s);
 }
 
 #endif /* SATP_MODULE_SCHNORRSIG_MAIN_H */

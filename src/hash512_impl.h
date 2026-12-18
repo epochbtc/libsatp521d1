@@ -120,8 +120,8 @@ static void satp_sha512_finalize(satp_sha512 *hash, unsigned char *out64) {
     static const unsigned char pad[128] = {0x80};
     unsigned char sizedesc[16];
     int i;
-    /* The 128-bit length; messages here are far below 2^61 bytes. */
-    memset(sizedesc, 0, 8);
+    /* The 128-bit bit length of the message. */
+    satp_write_be64(sizedesc, hash->bytes >> 61);
     satp_write_be64(sizedesc + 8, hash->bytes << 3);
     satp_sha512_write(hash, pad, 1 + ((239 - (hash->bytes % 128)) % 128));
     satp_sha512_write(hash, sizedesc, 16);
@@ -157,6 +157,7 @@ static void satp_hmac_sha512_initialize(satp_hmac_sha512 *hash, const unsigned c
         satp_sha512_initialize(&sha);
         satp_sha512_write(&sha, key, keylen);
         satp_sha512_finalize(&sha, rkey);
+        satp_sha512_clear(&sha);
         memset(rkey + 64, 0, sizeof(rkey) - 64);
     }
     satp_sha512_initialize(&hash->outer);
