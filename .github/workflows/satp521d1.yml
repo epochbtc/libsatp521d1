@@ -37,7 +37,8 @@ jobs:
   exhaustive-199:
     name: satp521d1 exhaustive test, order 199
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    # About 12.5 minutes on one core of a desktop; hosted runners are slower.
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
       - name: Every pair of the order-199 group (VERIFY)
@@ -55,6 +56,9 @@ jobs:
           python-version: '3.12'
       - name: Install the RFC 6979 checker's dependency
         run: python -m pip install cryptography
+      - name: Constants in the documentation match reference.py
+        working-directory: bk
+        run: python tools/check_doc_constants.py
       - name: RFC 6979 (HMAC-SHA512) vectors, checked without reference.py
         working-directory: bk
         run: python tools/check_rfc6979.py
