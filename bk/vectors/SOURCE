@@ -1,7 +1,15 @@
-test-vectors.csv and ../tools/reference.py are copied unchanged from
+test-vectors.csv is copied unchanged from
 https://github.com/rbitcoin-org/bips at commit c136617f1248aaf23aaa8d93acc90ec1a9ae86de
-(bip-bk-schnorr/test-vectors.csv and bip-bk-schnorr/reference.py).
+(bip-bk-schnorr/test-vectors.csv).
+
+../tools/reference.py started as an unchanged copy of bip-bk-schnorr/reference.py
+from the same commit (SHA-256
+3372e3c204491f962430f6ff1776222513791bc1156e1457adef7565d5c803f4). It has since
+been extended in this repository: a curve coefficient a, optional GLV
+parameters, a per-curve hash (SHA-512 for satp521d1), hash_wide with as many
+pieces as the encoding needs, ECDSA with RFC 6979 nonces, and the satp521d1
+curve record. The bk383 and bk511 outputs are unchanged (test-vectors.csv still
+verifies against it), so it is no longer checksummed here.
 
 SHA-256:
 1b2fd7c4ad9d25bb2d551e5f0958a5b06496feaa6999016ed6f84a1694293e47  vectors/test-vectors.csv
-3372e3c204491f962430f6ff1776222513791bc1156e1457adef7565d5c803f4  tools/reference.py

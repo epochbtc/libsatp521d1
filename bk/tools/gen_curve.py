@@ -25,6 +25,11 @@ OUT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "src", "cur
 LAYOUTS = {
     "bk383": dict(N=7, R=55),
     "bk511": dict(N=9, R=57),
+    # 2^521 - 1: 9 x 58 = 522 bits, fold 2^522 mod p = 2. The multiplication
+    # bounds model in emit_mulsqr passes at MUL_MAG = 8 (checked when the
+    # header is generated); the hand-scheduled 9-limb emitters below are tuned
+    # for bk511's 57-bit limbs and are not used for this curve.
+    "satp521d1": dict(N=9, R=58),
     # secp256k1 at upstream's 5x52 layout, only to calibrate the generic field
     # code against upstream's hand-written field_5x52.
     "secp256k1": dict(N=5, R=52),
@@ -35,6 +40,8 @@ LAYOUTS = {
 LAYOUTS32 = {
     "bk383": dict(N=15, R=26),
     "bk511": dict(N=20, R=26),
+    # 21 x 25 = 525 bits, fold 2^525 mod p = 16; 2 * 32 * (2^25 - 1) < 2^32.
+    "satp521d1": dict(N=21, R=25),
     "secp256k1": dict(N=10, R=26),
 }
 
@@ -1725,7 +1732,7 @@ def emit_field_mul_header(name, lay, lay32, p):
     sqr32_body, sqr32_top_excess = emit_mulsqr_32(lay32, K, c, fold32, True)
     top_excess32 = max(256, mul32_top_excess, sqr32_top_excess)
     sqr_n_loop = "    int i;\n    for (i = 0; i < n; i++) {\n        bk_fe_sqr_body(r, r);\n    }"
-    if lay["N"] == 9:
+    if name == "bk511":
         mul_body = "\n".join([
             "#if defined(SECP256K1_INT128_NATIVE)",
             "#if defined(__APPLE__) && defined(__aarch64__)",
@@ -1770,7 +1777,7 @@ def emit_field_mul_header(name, lay, lay32, p):
             "#endif",
             "",
         ]
-    elif lay["N"] == 7:
+    elif name == "bk383":
         mul_body = mul_school_body
         sqr_inner_body = "    bk_fe_sqr_body(r, a);"
         sqr_low_block = [
@@ -1786,7 +1793,7 @@ def emit_field_mul_header(name, lay, lay32, p):
         mul_body = mul_school_body
         sqr_inner_body = "    bk_fe_sqr_body(r, a);"
         sqr_low_block = []
-    if lay["N"] in (7, 9):
+    if name in ("bk383", "bk511"):
         sqr_n_body = "\n".join([
             "#if defined(SECP256K1_INT128_NATIVE) && !defined(__x86_64__) && !defined(_M_X64)",
             "#if defined(__clang__) && !defined(__APPLE__)",
@@ -1800,7 +1807,7 @@ def emit_field_mul_header(name, lay, lay32, p):
         ])
     else:
         sqr_n_body = sqr_n_loop
-    if lay32["N"] == 20:
+    if name == "bk511":
         low32_block = [
             "#define BK_FE_HAS_MUL_LOW 1",
             "static void bk_fe_mul_low_inner(secp256k1_fe *r, const secp256k1_fe *a, const secp256k1_fe * SECP256K1_RESTRICT b) {",
@@ -1818,7 +1825,7 @@ def emit_field_mul_header(name, lay, lay32, p):
             "",
         ]
         sqr_n32_call = "        bk_fe_sqr_low_body(&t, &t);"
-    elif lay32["N"] == 15:
+    elif name == "bk383":
         low32_block = [
             "#define BK_FE_HAS_MUL_LOW 1",
             "static void bk_fe_mul_low_inner(secp256k1_fe *r, const secp256k1_fe *a, const secp256k1_fe * SECP256K1_RESTRICT b) {",
@@ -1970,6 +1977,54 @@ def is_probable_prime(m):
     return True
 
 
+def poly_mulmod(a, b, m, p):
+    """Product of polynomials a*b mod the monic polynomial m over F_p (lists, low first)."""
+    r = [0] * (len(a) + len(b) - 1)
+    for i, x in enumerate(a):
+        for j, y in enumerate(b):
+            r[i + j] = (r[i + j] + x * y) % p
+    d = len(m) - 1
+    for k in range(len(r) - 1, d - 1, -1):
+        c = r[k]
+        if c:
+            for j in range(d + 1):
+                r[k - d + j] = (r[k - d + j] - c * m[j]) % p
+    return r[:d] + [0] * (d - len(r[:d]))
+
+
+def cubic_has_root(a, b, p):
+    """True iff f = x^3 + a*x + b has a root in F_p, that is iff
+    gcd(x^p - x, f) has positive degree."""
+    m = [b % p, a % p, 0, 1]
+    r, base, e = [1, 0, 0], [0, 1, 0], p
+    while e:
+        if e & 1:
+            r = poly_mulmod(r, base, m, p)
+        base = poly_mulmod(base, base, m, p)
+        e >>= 1
+    g = [(r[0]) % p, (r[1] - 1) % p, r[2] % p]  # x^p - x mod f
+
+    def trim(u):
+        while u and u[-1] == 0:
+            u = u[:-1]
+        return u
+
+    def pmod(u, v):
+        u = u[:]
+        while len(u) >= len(v):
+            c = u[-1] * pow(v[-1], -1, p) % p
+            sh = len(u) - len(v)
+            for j in range(len(v)):
+                u[sh + j] = (u[sh + j] - c * v[j]) % p
+            u = trim(u)
+        return u
+
+    u, v = trim(m[:]), trim(g)
+    while v:
+        u, v = v, pmod(u, v)
+    return len(u) > 1  # gcd of positive degree
+
+
 def gen(name, C, lay, lay32, glv):
     p = C.p
     assert is_probable_prime(p), "field modulus p failed Miller-Rabin primality test"
@@ -2056,8 +2111,10 @@ def gen(name, C, lay, lay32, glv):
         w("#define BK_FE_POW_%s_ONES %d" % (label, m))
         w("#define BK_FE_POW_%s_LOWBITS %d" % (label, t))
         w("#define BK_FE_POW_%s_LOW 0x%xULL" % (label, low))
-        assert t <= 64
-    if glv is not None:
+        # bk_fe_pow_schedule reads LOW as one 64-bit word, or squares LOWBITS
+        # times when LOW is 0 (2^519 for 2^521 - 1).
+        assert t <= 64 or low == 0
+    if C is not Secp:
         n = C.n
         Kn = n.bit_length()
         assert Kn == K
@@ -2068,9 +2125,15 @@ def gen(name, C, lay, lay32, glv):
         assert is_probable_prime(n), "n failed Miller-Rabin primality test"
         hasse = math.isqrt(4 * p)
         assert abs(p + 1 - n) <= hasse and 2 * n > p + 1 + hasse
-        # Verify -b is not a cube mod p (so x^3 + b == 0 has no roots in F_p,
-        # ensuring no 2-torsion / y == 0 points and g != 0 in ecmult_const_xonly).
-        assert (p - 1) % 3 == 0 and pow((-C.b) % p, (p - 1) // 3, p) != 1
+        if C.a == 0:
+            # Verify -b is not a cube mod p (so x^3 + b == 0 has no roots in F_p,
+            # ensuring no 2-torsion / y == 0 points and g != 0 in ecmult_const_xonly).
+            assert (p - 1) % 3 == 0 and pow((-C.b) % p, (p - 1) // 3, p) != 1
+        else:
+            # x^3 + a*x + b has no root in F_p: no point with y == 0 (n is odd and
+            # the cofactor is 1, so this follows, but check it directly).
+            assert C.a == -3
+            assert not cubic_has_root(C.a, C.b, p)
         # Verify b is not a square mod p (so x == 0 is never on the curve,
         # allowing all-zero pubkeys to serve as an unambiguous invalid sentinel).
         assert pow(C.b, (p - 1) // 2, p) == p - 1
@@ -2078,16 +2141,29 @@ def gen(name, C, lay, lay32, glv):
         assert p > n and 2 * n > p
         sw = (Kn + 63) // 64
         nc = 2**Kn - n
-        half_bits, mb1, mb2, mlam = glv_checks(C, glv)
-        gw = max(glv["g1"].bit_length(), glv["g2"].bit_length())
-        gw = (gw + 63) // 64
         split_g = (Kn + 1) // 2
         w("")
         w("#define BK_B %d" % C.b)
+        if C.a == 0:
+            w("/* y^2 = x^3 + b with the GLV endomorphism (x, y) -> (beta*x, y) = lambda*(x, y). */")
+            w("#define BK_HAS_GLV 1")
+        else:
+            w("/* y^2 = x^3 - 3x + b; no efficient endomorphism. */")
+            w("#define BK_A_IS_MINUS_3 1")
+        if C.hash == "sha512":
+            w("/* Tagged hashes, hash_wide, RFC 6979 and ECDH use SHA-512. */")
+            w("#define BK_HASH_SHA512 1")
+        else:
+            assert C.hash == "sha256"
+        w("/* ECDSA message (digest) length in bytes. */")
+        w("#define BK_ECDSA_MSG_BYTES %d" % ref.ecdsa_msg_bytes(C))
+        w("/* Spare top bits in a %d-byte encoding of a %d-bit value. */" % (fe_bytes, K))
+        w("#define BK_SPARE_BITS %d" % (8 * fe_bytes - K))
         w("#if defined(SECP256K1_WIDEMUL_INT64)")
         w("#define BK_GX_LIMBS %s" % c_array(fe_limbs(lay32, C.gx), "0x%08xUL"))
         w("#define BK_GY_LIMBS %s" % c_array(fe_limbs(lay32, C.gy), "0x%08xUL"))
-        w("#define BK_BETA_LIMBS %s" % c_array(fe_limbs(lay32, C.beta), "0x%08xUL"))
+        if glv is not None:
+            w("#define BK_BETA_LIMBS %s" % c_array(fe_limbs(lay32, C.beta), "0x%08xUL"))
         w("#define BK_FE_ORDER_LIMBS %s" % c_array(fe_limbs(lay32, n), "0x%08xUL"))
         w("#define BK_FE_P_MINUS_ORDER_LIMBS %s" % c_array(fe_limbs(lay32, p - n), "0x%08xUL"))
         w("#define BK_MODINV32_N %s" % c_array(signed30(n, limbs30), "0x%08xL"))
@@ -2095,7 +2171,8 @@ def gen(name, C, lay, lay32, glv):
         w("#else")
         w("#define BK_GX_LIMBS %s" % c_array(fe_limbs(lay, C.gx)))
         w("#define BK_GY_LIMBS %s" % c_array(fe_limbs(lay, C.gy)))
-        w("#define BK_BETA_LIMBS %s" % c_array(fe_limbs(lay, C.beta)))
+        if glv is not None:
+            w("#define BK_BETA_LIMBS %s" % c_array(fe_limbs(lay, C.beta)))
         w("#define BK_FE_ORDER_LIMBS %s" % c_array(fe_limbs(lay, n)))
         w("#define BK_FE_P_MINUS_ORDER_LIMBS %s" % c_array(fe_limbs(lay, p - n)))
         w("#define BK_MODINV64_N %s" % c_array(signed62(n, limbs)))
@@ -2107,6 +2184,38 @@ def gen(name, C, lay, lay32, glv):
         w("#define BK_SC_N %s" % c_array(words(n, sw)))
         w("#define BK_SC_NC_WORDS %d" % ((nc.bit_length() + 63) // 64))
         w("#define BK_SC_NC %s /* 2^BITS - n */" % c_array(words(nc, (nc.bit_length() + 63) // 64)))
+        if glv is None:
+            # No endomorphism: the verification and signing paths work on full-width
+            # scalars. The generator table is split at bit SPLIT_G (G and 2^SPLIT_G * G).
+            w("/* The generator scalar is split at this bit (tables for G and 2^SPLIT_G * G). */")
+            w("#define BK_SC_SPLIT_G %d" % split_g)
+            w("/* wNAF length for a full scalar (BITS + 1 digits). */")
+            w("#define BK_WNAF_LEN %d" % (Kn + 1))
+            w("/* wNAF length for one half of a split generator scalar. */")
+            w("#define BK_WNAF_G_LEN %d" % (max(split_g, Kn - split_g) + 1))
+            # Constants for secp256k1_ecmult_const (Hamburg signed-digit comb without
+            # GLV): for v in [0, 2^l), sum_i (2*v_i - 1) * 2^i = 2v + 1 - 2^l, so
+            # q*A = C_l(v, A) for v = (q + K) / 2 mod n with K = 2^l - 1 mod n.
+            # v < n < 2^Kn requires l >= Kn.
+            w("/* Constants for constant-time scalar multiplication (ecmult_const): K = 2^l - 1 mod n. */")
+            const_ls = sorted(set(((Kn + gs - 1) // gs) * gs for gs in range(1, 7)))
+            inv2 = pow(2, -1, n)
+            rng_ec = random.Random(2)
+            for l_bits in const_ls:
+                assert l_bits >= Kn
+                k_const = ((1 << l_bits) - 1) % n
+                for idx_ec in range(256):
+                    q_ec = [0, 1, n - 1, n - 2][idx_ec] if idx_ec < 4 else rng_ec.randrange(n)
+                    v = ((q_ec + k_const) * inv2) % n
+                    assert 0 <= v < (1 << l_bits)
+                    assert (2 * v + 1 - (1 << l_bits)) % n == q_ec
+                w("#define BK_ECMULT_CONST_K_%d %s" % (l_bits, c_array(words(k_const, sw))))
+            w("")
+            w("#endif")
+            return "\n".join(o) + "\n"
+        half_bits, mb1, mb2, mlam = glv_checks(C, glv)
+        gw = max(glv["g1"].bit_length(), glv["g2"].bit_length())
+        gw = (gw + 63) // 64
         w("#define BK_SC_LAMBDA %s" % c_array(words(C.lam, sw)))
         w("#define BK_SC_MINUS_LAMBDA %s" % c_array(words(mlam, sw)))
         w("#define BK_SC_MINUS_B1 %s" % c_array(words(mb1, sw)))
@@ -2166,7 +2275,7 @@ class Secp:
 
 def main():
     os.makedirs(OUT, exist_ok=True)
-    targets = [("bk383", ref.BK383), ("bk511", ref.BK511), ("secp256k1", Secp)]
+    targets = [("bk383", ref.BK383), ("bk511", ref.BK511), ("satp521d1", ref.SATP521D1), ("secp256k1", Secp)]
     for name, C in targets:
         if C is not Secp:
             ref.check_curve(C)

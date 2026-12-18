@@ -23,7 +23,7 @@ import hashlib, re
 with open("vectors/SOURCE") as f:
     text = f.read()
 pairs = re.findall(r"(?m)^([0-9a-f]{64})\s+(\S+)$", text)
-assert len(pairs) >= 2, "missing sha256 entries in vectors/SOURCE"
+assert len(pairs) >= 1, "missing sha256 entries in vectors/SOURCE"
 for want, rel in pairs:
     got = hashlib.sha256(open(rel, "rb").read()).hexdigest()
     assert got == want, "sha256 mismatch for %s: got %s want %s" % (rel, got, want)
