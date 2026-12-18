@@ -78,9 +78,7 @@ static int bk_sp_calculate_input_hash_scalar(const secp256k1_hash_ctx *hash_ctx,
 
     /* Reject 0 or >= n (same rejection rule as BIP 352, adapted to full xy keys
      * and L-byte paired tagged hashes).
-     * Both curves have n = 2^(8*BK_L - 1) - O(2^(4*BK_L)), so the rejection
-     * probability (2^(8*BK_L - 1) - n) / 2^(8*BK_L - 1) is < 2^-190 (bk383)
-     * and < 2^-254 (bk511). */
+     * 2^BK_SC_BITS - n < 2^260, so the rejection probability is < 2^-260. */
     secp256k1_scalar_set_bytes(input_hash_scalar, input_hash, &overflow);
     return (!secp256k1_scalar_is_zero(input_hash_scalar)) & (!overflow);
 }
@@ -610,8 +608,8 @@ int BK_FN(silentpayments_recipient_scan_outputs)(
     /* Validate serialized prevouts_summary bytes as untrusted data (return 0
      * rather than aborting via illegal_callback so light clients / rescans
      * survive corrupted or tampered summaries).
-     * b is a non-residue mod p for both bk383 (b=14) and bk511 (b=3), so x == 0
-     * is never on the curve; both curves also have cofactor 1, so verifying the
+     * b is a non-residue mod p, so x == 0 is never on the curve; the curve
+     * also has cofactor 1, so verifying the
      * point is on-curve guarantees membership in the prime-order group and
      * blocks invalid-curve attacks on tampered prevouts_summary bytes. */
     if (memcmp(&prevouts_summary->data[0], bk_sp_prevouts_summary_magic, 4) != 0) {

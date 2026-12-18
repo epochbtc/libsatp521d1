@@ -154,9 +154,6 @@ static void secp256k1_gej_add_ge_var(secp256k1_gej *r, const secp256k1_gej *a, c
 /** Set r equal to the sum of a and b (with the inverse of b's Z coordinate passed as bzinv). */
 static void secp256k1_gej_add_zinv_var(secp256k1_gej *r, const secp256k1_gej *a, const secp256k1_ge *b, const secp256k1_fe *bzinv);
 
-/** Set r to be equal to lambda times a, where lambda is chosen in a way such that this is very fast. */
-static void secp256k1_ge_mul_lambda(secp256k1_ge *r, const secp256k1_ge *a);
-
 /** Clear a secp256k1_gej to prevent leaking sensitive information. */
 static void secp256k1_gej_clear(secp256k1_gej *r);
 
@@ -198,8 +195,8 @@ static void secp256k1_ge_from_bytes_ext(secp256k1_ge *ge, const unsigned char *d
 
 /** Determine if a point (which is assumed to be on the curve) is in the correct (sub)group of the curve.
  *
- * Both bk383 and bk511 have cofactor 1 (verified by gen_curve.py via Hasse's
- * bound and primality of n), so every point on the curve is in the group.
+ * The curve has cofactor 1 (verified by gen_curve.py via Hasse's bound and
+ * primality of n), so every point on the curve is in the group.
  */
 static int secp256k1_ge_is_in_correct_subgroup(const secp256k1_ge *ge);
 

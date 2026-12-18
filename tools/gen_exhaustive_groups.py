@@ -4,8 +4,7 @@
 Writes points of small prime order (7, 13, 199) on curves y^2 = x^3 - 3x + B
 over satp521d1's field 2^521 - 1, after checking the curve equation and the
 order of each. The group law never reads B, so EXHAUSTIVE_TEST_ORDER builds
-exercise exactly the formulas used for satp521d1. (libbkcurves' version of
-this script searched sextic twists of its a = 0 curves bk383 and bk511.)
+exercise exactly the formulas used for satp521d1.
 
     python3 tools/gen_exhaustive_groups.py
 """
@@ -66,8 +65,7 @@ def satp_block(lines, n64, r64, n32, r32):
     p = ref.SATP521D1.p
     lines.append("#if BK_CURVE == 521")
     lines.append("/* satp521d1: points of exactly the given prime order on y^2 = x^3 - 3x + B")
-    lines.append(" * over 2^521 - 1 (B = 5, 1, 168; see doc/satp521d1.md). There is no")
-    lines.append(" * endomorphism, so no EXHAUSTIVE_TEST_LAMBDA. */")
+    lines.append(" * over 2^521 - 1 (B = 5, 1, 168; see doc/satp521d1.md). */")
     for oidx, (r, B, gx, gy) in enumerate(SATP_GROUPS):
         assert (gy * gy - gx**3 + 3 * gx - B) % p == 0, r
         acc = None

@@ -11,7 +11,7 @@
 
 /* Outputs BK_L zero bytes if the given group element is the point at infinity
  * and otherwise outputs the compressed BK_L-byte serialization. Because b is a
- * non-square mod p for bk383 and bk511, x == 0 is never on the curve, so all
+ * non-square mod p, x == 0 is never on the curve, so all
  * zeros is disjoint from every valid compressed point encoding. */
 static void bk_musig_ge_serialize_ext(unsigned char *out, secp256k1_ge *ge) {
     if (secp256k1_ge_is_infinity(ge)) {
@@ -664,7 +664,7 @@ int BK_FN(musig_nonce_process)(
     bk_schnorrsig_challenge(secp256k1_get_hash_context(ctx), &session_i.challenge, session_i.fin_nonce, agg_pk_ser, msg32, 32);
 
     /* If there is a tweak, set s_part = challenge * tweak (no parity negation
-     * because bk curves use full xy keys). */
+     * because the keys are full xy keys). */
     secp256k1_scalar_set_int(&session_i.s_part, 0);
     if (!secp256k1_scalar_is_zero(&cache_i.tweak)) {
         secp256k1_scalar_mul(&session_i.s_part, &session_i.challenge, &cache_i.tweak);

@@ -39,9 +39,7 @@ static int secp256k1_fe_sqrt(secp256k1_fe * SECP256K1_RESTRICT r, const secp256k
      *  a mod p as the (p+1)/4'th power of a.
      *
      *  If a is not a square, the result squares to -a instead, so we test at
-     *  the end by squaring and comparing to the input. (For bk383 and bk511,
-     *  p = 3 mod 8, so (p+1)/4 is odd and the result need not itself be a
-     *  square, unlike for secp256k1.)
+     *  the end by squaring and comparing to the input.
      */
     secp256k1_fe t1;
     int ret;
@@ -567,59 +565,6 @@ SECP256K1_INLINE static void bk_fe_neg_m1_tight(secp256k1_fe *r, const secp256k1
 #endif
 }
 
-SECP256K1_INLINE static void bk_fe_add_reduce_par(secp256k1_fe *r, const secp256k1_fe *a, const secp256k1_fe *b) {
-#ifdef BK_FE_HAS_TIGHT_OPS
-#ifdef VERIFY
-    {
-        int i;
-        VERIFY_CHECK(r != a && r != b);
-        SECP256K1_FE_VERIFY(a);
-        SECP256K1_FE_VERIFY(b);
-        for (i = 0; i < BK_FE_N - 1; i++) {
-            VERIFY_CHECK((uint64_t)a->n[i] + b->n[i] <= 16 * (uint64_t)BK_FE_M);
-        }
-        VERIFY_CHECK((uint64_t)a->n[BK_FE_N - 1] + b->n[BK_FE_N - 1] <= 16 * (uint64_t)BK_FE_TOPM);
-    }
-#endif
-    bk_fe_impl_add_reduce_par(r, a, b);
-#ifdef VERIFY
-    r->magnitude = 1;
-    r->normalized = 0;
-    SECP256K1_FE_VERIFY(r);
-#endif
-#else
-    *r = *a;
-    secp256k1_fe_add(r, b);
-#endif
-}
-
-SECP256K1_INLINE static void bk_fe_sub_m1_reduce_par(secp256k1_fe *r, const secp256k1_fe *a, const secp256k1_fe *b) {
-#ifdef BK_FE_HAS_TIGHT_OPS
-#ifdef VERIFY
-    {
-        int i;
-        VERIFY_CHECK(r != a && r != b);
-        SECP256K1_FE_VERIFY(a);
-        SECP256K1_FE_VERIFY(b);
-        for (i = 0; i < BK_FE_N - 1; i++) {
-            VERIFY_CHECK(a->n[i] <= 14 * BK_FE_M);
-            VERIFY_CHECK(b->n[i] <= BK_FE_M + 256);
-        }
-        VERIFY_CHECK(a->n[BK_FE_N - 1] <= 14 * BK_FE_TOPM);
-        VERIFY_CHECK(b->n[BK_FE_N - 1] <= BK_FE_TOPM + BK_FE_FRESH_TOP_EXCESS);
-    }
-#endif
-    bk_fe_impl_sub_m1_reduce_par(r, a, b);
-#ifdef VERIFY
-    r->magnitude = 1;
-    r->normalized = 0;
-    SECP256K1_FE_VERIFY(r);
-#endif
-#else
-    secp256k1_fe_sub(r, a, b, 1);
-#endif
-}
-
 SECP256K1_INLINE static void bk_fe_double_x_t(secp256k1_fe *rx, secp256k1_fe *t) {
 #ifdef BK_FE_HAS_TIGHT_OPS
 #ifdef VERIFY
@@ -647,40 +592,6 @@ SECP256K1_INLINE static void bk_fe_double_x_t(secp256k1_fe *rx, secp256k1_fe *t)
 #else
     secp256k1_fe_sub2(rx, rx, t, 1);
     secp256k1_fe_sub(t, t, rx, 4);
-#endif
-}
-
-SECP256K1_INLINE static void bk_fe_add_x_t(secp256k1_fe *rx, secp256k1_fe *t, const secp256k1_fe *h3) {
-#ifdef BK_FE_HAS_TIGHT_OPS
-#ifdef VERIFY
-    {
-        int i;
-        SECP256K1_FE_VERIFY(rx);
-        SECP256K1_FE_VERIFY(t);
-        SECP256K1_FE_VERIFY(h3);
-        for (i = 0; i < BK_FE_N - 1; i++) {
-            VERIFY_CHECK(rx->n[i] <= BK_FE_M + 256);
-            VERIFY_CHECK(t->n[i] <= BK_FE_M + 256);
-            VERIFY_CHECK(h3->n[i] <= BK_FE_M + 256);
-        }
-        VERIFY_CHECK(rx->n[BK_FE_N - 1] <= BK_FE_TOPM + BK_FE_FRESH_TOP_EXCESS);
-        VERIFY_CHECK(t->n[BK_FE_N - 1] <= BK_FE_TOPM + BK_FE_FRESH_TOP_EXCESS);
-        VERIFY_CHECK(h3->n[BK_FE_N - 1] <= BK_FE_TOPM + BK_FE_FRESH_TOP_EXCESS);
-    }
-#endif
-    bk_fe_impl_add_x_t(rx, t, h3);
-#ifdef VERIFY
-    rx->magnitude = 1;
-    rx->normalized = 0;
-    t->magnitude = 4;
-    t->normalized = 0;
-    SECP256K1_FE_VERIFY(rx);
-    SECP256K1_FE_VERIFY(t);
-#endif
-#else
-    secp256k1_fe_sub2(rx, rx, t, 1);
-    secp256k1_fe_sub(rx, rx, h3, 1);
-    secp256k1_fe_sub(t, rx, t, 1);
 #endif
 }
 

@@ -28,19 +28,16 @@ static const secp256k1_ge secp256k1_ge_const_g = {
 #define SECP256K1_B BK_B
 #endif
 
-#if defined(BK_A_IS_MINUS_3)
 /* y^2 = x^3 - 3x + b. b (167884 for satp521d1, or a small test value) does
  * not fit secp256k1_fe_add_int, so it is kept as a field constant. */
 static const secp256k1_fe bk_fe_const_b = BK_FE_CONST({SECP256K1_B});
-#endif
 
-/* r = x^3 + a*x + b (weakly normalized), the right-hand side of the curve
- * equation, for a = 0 or a = -3. x has magnitude at most 8. */
+/* r = x^3 - 3x + b (weakly normalized), the right-hand side of the curve
+ * equation. x has magnitude at most 8. */
 static void bk_curve_rhs(secp256k1_fe *r, const secp256k1_fe *x) {
     secp256k1_fe x2;
     secp256k1_fe_sqr(&x2, x);
     secp256k1_fe_mul(r, &x2, x);
-#if defined(BK_A_IS_MINUS_3)
     {
         secp256k1_fe t = *x;
         secp256k1_fe_normalize_weak(&t);
@@ -49,9 +46,6 @@ static void bk_curve_rhs(secp256k1_fe *r, const secp256k1_fe *x) {
         secp256k1_fe_add(r, &t);                  /* x^3 - 3x (5) */
         secp256k1_fe_add(r, &bk_fe_const_b);      /* x^3 - 3x + b (6) */
     }
-#else
-    secp256k1_fe_add_int(r, SECP256K1_B);
-#endif
     secp256k1_fe_normalize_weak(r);
 }
 
@@ -443,31 +437,25 @@ static int secp256k1_ge_is_valid_var(const secp256k1_ge *a) {
 }
 
 /* L = M/2 for Jacobian doubling, where M = 3*X1^2 + a*Z1^4 is the numerator of
- * the tangent slope (3x^2 + a)/(2y) scaled by Z1^4.
- *   a = 0:  L = (3/2) X1^2.
- *   a = -3: L = (3/2)(X1^2 - Z1^4) = (3/2)(X1 - Z1^2)(X1 + Z1^2).
+ * the tangent slope (3x^2 + a)/(2y) scaled by Z1^4. With a = -3,
+ * L = (3/2)(X1^2 - Z1^4) = (3/2)(X1 - Z1^2)(X1 + Z1^2).
  * Halving M scales the result by 1/2 as a Jacobian representative (X by 1/4,
  * Y by 1/8, Z by 1/2), which is why Z3 = Y1*Z1 below has no factor 2. The
  * formula is the doubling of the curve with this a; it is wrong on an
- * isomorphic curve y^2 = x^3 + a*t^4*x + b*t^6 (t != 1), so a = -3 code never
+ * isomorphic curve y^2 = x^3 + a*t^4*x + b*t^6 (t != 1), so the code never
  * doubles a point given in "effective affine" coordinates. Output magnitude 2. */
 static SECP256K1_INLINE void bk_gej_double_l(secp256k1_fe *l, const secp256k1_gej *a) {
-#if defined(BK_A_IS_MINUS_3)
     secp256k1_fe zz, u, v;
     secp256k1_fe_sqr(&zz, &a->z);                               /* Z1^2 (1) */
     secp256k1_fe_sub(&u, &a->x, &zz, 1);                         /* X1 - Z1^2 (<= 8) */
     v = a->x;
     secp256k1_fe_add(&v, &zz);                                   /* X1 + Z1^2 (<= 7) */
     secp256k1_fe_mul(l, &u, &v);                                 /* X1^2 - Z1^4 (1) */
-#else
-    secp256k1_fe_sqr(l, &a->x);                                  /* X1^2 (1) */
-#endif
     secp256k1_fe_mul_3_half(l);                                  /* (2) */
 }
 
 static SECP256K1_INLINE void secp256k1_gej_double(secp256k1_gej *r, const secp256k1_gej *a) {
-    /* Operations: 3 mul, 4 sqr, 6 add/sub/half/mul_int (a = 0);
-     *             4 mul, 4 sqr, 8 add/sub/half/mul_int (a = -3) */
+    /* Operations: 4 mul, 4 sqr, 8 add/sub/half/mul_int */
     secp256k1_fe l, s, t;
     SECP256K1_GEJ_VERIFY(a);
 
@@ -475,7 +463,7 @@ static SECP256K1_INLINE void secp256k1_gej_double(secp256k1_gej *r, const secp25
 
     /* Formula used (upstream's, with T negated so that subtraction
      * replaces the two negations):
-     * L = (3/2) * X1^2  (a = 0), or (3/2) * (X1 - Z1^2) * (X1 + Z1^2)  (a = -3)
+     * L = (3/2) * (X1 - Z1^2) * (X1 + Z1^2)
      * S = Y1^2
      * T = X1*S
      * X3 = L^2 - 2*T
@@ -496,50 +484,15 @@ static SECP256K1_INLINE void secp256k1_gej_double(secp256k1_gej *r, const secp25
     SECP256K1_GEJ_VERIFY(r);
 }
 
-#if defined(BK_HAS_GLV)
-/* Doubling when a->x <= M+256, a->z <= M+256 (top <= 2*TOPM), and a->y <= 3*M+256
- * (top <= 4*TOPM), as maintained by the 4D verify loop. a = 0 only. */
-static SECP256K1_INLINE void bk_gej_double_low(secp256k1_gej *r, const secp256k1_gej *a) {
-    secp256k1_fe l, s, t;
-    SECP256K1_GEJ_VERIFY(a);
-#ifdef VERIFY
-    {
-        int i;
-        for (i = 0; i < BK_FE_N - 1; i++) {
-            VERIFY_CHECK(a->x.n[i] <= BK_FE_M + 256);
-            VERIFY_CHECK(a->z.n[i] <= BK_FE_M + 256);
-            VERIFY_CHECK(a->y.n[i] <= 3 * BK_FE_M + 256);
-        }
-        VERIFY_CHECK(a->x.n[BK_FE_N - 1] <= 2 * BK_FE_TOPM);
-        VERIFY_CHECK(a->z.n[BK_FE_N - 1] <= 2 * BK_FE_TOPM);
-        VERIFY_CHECK(a->y.n[BK_FE_N - 1] <= 4 * BK_FE_TOPM);
-    }
-#endif
-    r->infinity = a->infinity;
-    bk_fe_mul_low(&r->z, &a->z, &a->y);
-    bk_fe_sqr_low(&s, &a->y);
-    bk_fe_sqr_low(&l, &a->x);
-    secp256k1_fe_mul_3_half(&l);
-    bk_fe_mul_low(&t, &s, &a->x);
-    bk_fe_sqr_low(&r->x, &l);
-    bk_fe_sqr_low(&s, &s);
-    bk_fe_double_x_t(&r->x, &t);
-    bk_fe_mul_low(&r->y, &l, &t);
-    bk_fe_sub_m1_tight(&r->y, &r->y, &s);
-    SECP256K1_GEJ_VERIFY(r);
-}
-#endif
-
 SECP256K1_INLINE static void secp256k1_gej_impl_double_var(secp256k1_gej *r, const secp256k1_gej *a, secp256k1_fe *rzr) {
-    /** For bk383, bk511 and satp521d1, 2Q is infinity if and only if Q is infinity. This is because if
-     *  2Q = infinity, Q must equal -Q, or that Q.y == -(Q.y), or Q.y is 0. A point with y = 0 has
-     *  order 2, and the group order is an odd prime, so no such point exists on the curve.
-     *  (For satp521d1 this is the only reason: n is odd. gen_curve.py also checks that
-     *  x^3 - 3x + b has no root in F_p.)
+    /** 2Q is infinity if and only if Q is infinity. This is because if 2Q = infinity, Q must
+     *  equal -Q, or that Q.y == -(Q.y), or Q.y is 0. A point with y = 0 has order 2, and the
+     *  group order is an odd prime, so no such point exists on the curve. (gen_curve.py also
+     *  checks that x^3 - 3x + b has no root in F_p.)
      *
-     *  Having said this, if this function receives a point on a sextic twist, e.g. by
-     *  a fault attack, it is possible for y to be 0 (on twists y^2 = x^3 + B' where -B'
-     *  has a cube root mod p). For this point, this function will not set
+     *  Having said this, if this function receives a point on another curve with the same a,
+     *  e.g. by a fault attack, it is possible for y to be 0 (when x^3 - 3x + B' has a root
+     *  mod p). For this point, this function will not set
      *  the infinity flag even though the point doubles to infinity, and the result
      *  point will be gibberish (z = 0 but infinity = 0).
      */
@@ -765,123 +718,6 @@ static void secp256k1_gej_add_zinv_var(secp256k1_gej *r, const secp256k1_gej *a,
     SECP256K1_GEJ_VERIFY(r);
 }
 
-/* Specialized in-place mixed addition r += (bx, neg_y ? -by : by) for 4D verify.
- * Avoids copying b into a temporary secp256k1_ge and handles neg_y via fe_add. */
-SECP256K1_INLINE static void bk_gej_impl_add_xy_var(secp256k1_gej *r, const secp256k1_fe *bx, const secp256k1_fe *by, int neg_y) {
-    secp256k1_fe z12, u2, s2, h, i, h2, h3, t;
-
-    if (EXPECT(r->infinity, 0)) {
-        r->infinity = 0;
-        r->x = *bx;
-        r->y = *by;
-        if (neg_y) bk_fe_neg_m1_tight(&r->y, &r->y);
-        secp256k1_fe_set_int(&r->z, 1);
-        return;
-    }
-
-    bk_fe_sqr_low(&z12, &r->z);
-    bk_fe_mul_low(&u2, &z12, bx);
-    bk_fe_mul_low(&s2, &z12, by);
-    bk_fe_mul_low(&s2, &s2, &r->z);
-#ifdef BK_FE_HAS_TIGHT_OPS
-    bk_fe_sub_m1_tight(&h, &u2, &r->x);
-#else
-    secp256k1_fe_sub(&h, &u2, &r->x, SECP256K1_GEJ_X_MAGNITUDE_MAX);
-#endif
-    if (neg_y) {
-        bk_fe_add_reduce_par(&i, &r->y, &s2);
-    } else {
-        bk_fe_sub_m1_reduce_par(&i, &r->y, &s2);
-    }
-    if (EXPECT(secp256k1_fe_normalizes_to_zero_var(&h), 0)) {
-        if (secp256k1_fe_normalizes_to_zero_var(&i)) {
-            secp256k1_gej_double_var(r, r, NULL);
-        } else {
-            secp256k1_gej_set_infinity(r);
-        }
-        return;
-    }
-
-    bk_fe_mul_low(&r->z, &r->z, &h);
-    bk_fe_sqr_low(&h2, &h);
-    bk_fe_mul_low(&h3, &h2, &h);
-    bk_fe_mul_low(&t, &h2, &r->x);
-
-    bk_fe_sqr_low(&r->x, &i);
-    bk_fe_add_x_t(&r->x, &t, &h3);
-    bk_fe_mul_low(&h3, &h3, &r->y);
-    bk_fe_mul_low(&r->y, &i, &t);
-    bk_fe_sub_m1_tight(&r->y, &r->y, &h3);
-}
-static BK_NOINLINE void bk_gej_add_xy_var(secp256k1_gej *r, const secp256k1_fe *bx, const secp256k1_fe *by, int neg_y) {
-    SECP256K1_GEJ_VERIFY(r);
-    SECP256K1_FE_VERIFY(bx);
-    SECP256K1_FE_VERIFY(by);
-    bk_gej_impl_add_xy_var(r, bx, by, neg_y);
-    SECP256K1_GEJ_VERIFY(r);
-}
-
-/* Specialized in-place zinv addition r += (bx, neg_y ? -by : by, 1/bzinv) for 4D verify. */
-SECP256K1_INLINE static void bk_gej_impl_add_zinv_xy_var(secp256k1_gej *r, const secp256k1_fe *bx, const secp256k1_fe *by, int neg_y, const secp256k1_fe *bzinv) {
-    secp256k1_fe az, z12, u2, s2, h, i, h2, h3, t;
-
-    if (EXPECT(r->infinity, 0)) {
-        secp256k1_fe bzinv2, bzinv3;
-        r->infinity = 0;
-        secp256k1_fe_sqr(&bzinv2, bzinv);
-        secp256k1_fe_mul(&bzinv3, &bzinv2, bzinv);
-        secp256k1_fe_mul(&r->x, bx, &bzinv2);
-        secp256k1_fe_mul(&r->y, by, &bzinv3);
-        if (neg_y) bk_fe_neg_m1_tight(&r->y, &r->y);
-        secp256k1_fe_set_int(&r->z, 1);
-        return;
-    }
-
-    bk_fe_mul_low(&az, &r->z, bzinv);
-    bk_fe_sqr_low(&z12, &az);
-    bk_fe_mul_low(&u2, &z12, bx);
-    bk_fe_mul_low(&s2, &z12, by);
-    bk_fe_mul_low(&s2, &s2, &az);
-#ifdef BK_FE_HAS_TIGHT_OPS
-    bk_fe_sub_m1_tight(&h, &u2, &r->x);
-#else
-    secp256k1_fe_sub(&h, &u2, &r->x, SECP256K1_GEJ_X_MAGNITUDE_MAX);
-#endif
-    if (neg_y) {
-        bk_fe_add_reduce_par(&i, &r->y, &s2);
-    } else {
-        bk_fe_sub_m1_reduce_par(&i, &r->y, &s2);
-    }
-    if (EXPECT(secp256k1_fe_normalizes_to_zero_var(&h), 0)) {
-        if (secp256k1_fe_normalizes_to_zero_var(&i)) {
-            secp256k1_gej_double_var(r, r, NULL);
-        } else {
-            secp256k1_gej_set_infinity(r);
-        }
-        return;
-    }
-
-    bk_fe_mul_low(&r->z, &r->z, &h);
-    bk_fe_sqr_low(&h2, &h);
-    bk_fe_mul_low(&h3, &h2, &h);
-    bk_fe_mul_low(&t, &h2, &r->x);
-
-    bk_fe_sqr_low(&r->x, &i);
-    bk_fe_add_x_t(&r->x, &t, &h3);
-    bk_fe_mul_low(&h3, &h3, &r->y);
-    bk_fe_mul_low(&r->y, &i, &t);
-    bk_fe_sub_m1_tight(&r->y, &r->y, &h3);
-}
-static BK_NOINLINE void bk_gej_add_zinv_xy_var(secp256k1_gej *r, const secp256k1_fe *bx, const secp256k1_fe *by, int neg_y, const secp256k1_fe *bzinv) {
-    SECP256K1_GEJ_VERIFY(r);
-    SECP256K1_FE_VERIFY(bx);
-    SECP256K1_FE_VERIFY(by);
-    SECP256K1_FE_VERIFY(bzinv);
-    bk_gej_impl_add_zinv_xy_var(r, bx, by, neg_y, bzinv);
-    SECP256K1_GEJ_VERIFY(r);
-}
-
-
 static void secp256k1_gej_add_ge(secp256k1_gej *r, const secp256k1_gej *a, const secp256k1_ge *b) {
     /* Operations: 7 mul, 5 sqr, 21 add/cmov/half/mul_int/negate/normalizes_to_zero */
     secp256k1_fe zz, u1, u2, s1, s2, t, tt, m, n, q, rr;
@@ -895,7 +731,7 @@ static void secp256k1_gej_add_ge(secp256k1_gej *r, const secp256k1_gej *a, const
      *    Eric Brier and Marc Joye, Weierstrass Elliptic Curves and Side-Channel Attacks.
      *    In D. Naccache and P. Paillier, Eds., Public Key Cryptography, vol. 2274 of Lecture Notes in Computer Science, pages 335-345. Springer-Verlag, 2002.
      *  we find as solution for a unified addition/doubling formula:
-     *    lambda = ((x1 + x2)^2 - x1 * x2 + a) / (y1 + y2), with a = 0 (bk383, bk511) or a = -3 (satp521d1).
+     *    lambda = ((x1 + x2)^2 - x1 * x2 + a) / (y1 + y2), here with a = -3.
      *    x3 = lambda^2 - (x1 + x2)
      *    2*y3 = lambda * (x1 + x2 - 2 * x3) - (y1 + y2).
      *
@@ -931,10 +767,9 @@ static void secp256k1_gej_add_ge(secp256k1_gej *r, const secp256k1_gej *a, const
      *    - If y1 = -y2 but x1 != x2, the answer is not infinity but also not
      *      given by the above equation: y1^2 = y2^2 gives
      *      (x1 - x2)(x1^2 + x1*x2 + x2^2 + a) = 0 by the curve equation, so
-     *      the numerator vanishes too and lambda is 0/0. For a = 0 this
-     *      happens when x2 = beta*x1 (1 has nontrivial cube roots in the
-     *      field); for a = -3 when x2 is the other root of
-     *      X^2 + x1*X + x1^2 - 3, whatever p is. In this case, we cmov in
+     *      the numerator vanishes too and lambda is 0/0. With a = -3 this
+     *      happens when x2 is the other root of X^2 + x1*X + x1^2 - 3,
+     *      whatever p is. In this case, we cmov in
      *      place an alternate expression for lambda. Specifically
      *      (y1 - y2)/(x1 - x2). Where both these expressions for lambda are
      *      defined, they are equal, and can be obtained from each other by
@@ -957,7 +792,6 @@ static void secp256k1_gej_add_ge(secp256k1_gej *r, const secp256k1_gej *a, const
     secp256k1_fe_negate(&m_alt, &u2, 1);                /* Malt = -X2*Z1^2 (2) */
     secp256k1_fe_mul(&tt, &u1, &m_alt);                 /* tt = -U1*U2 (1) */
     secp256k1_fe_add(&rr, &tt);                         /* rr = R = T^2-U1*U2 (2) */
-#if defined(BK_A_IS_MINUS_3)
     {
         /* lambda's numerator is x1^2 + x1*x2 + x2^2 + a; in Jacobian form
          * (Z2 = 1) that is (R + a*Z1^4) / Z1^4, so R gets the term -3*Z1^4. */
@@ -967,13 +801,11 @@ static void secp256k1_gej_add_ge(secp256k1_gej *r, const secp256k1_gej *a, const
         secp256k1_fe_sub(&rr, &rr, &z4, 3);             /* rr = R = T^2-U1*U2-3*Z1^4 (6) */
         secp256k1_fe_normalize_weak(&rr);               /* (1) */
     }
-#endif
     /* If lambda = R/M = R/0 we have a problem (except in the "trivial"
      * case that Z = z1z2 = 0, and this is special-cased later on). */
     degenerate = secp256k1_fe_normalizes_to_zero(&m);
     /* This only occurs when y1 == -y2 and x1^3 + a*x1 == x2^3 + a*x2, but
-     * x1 != x2 (for a = 0: x1 == beta*x2 or beta*x1 == x2, where beta is a
-     * nontrivial cube root of one). An alternate non-indeterminate
+     * x1 != x2. An alternate non-indeterminate
      * expression for lambda is (y1 - y2)/(x1 - x2), so we set R/M equal to
      * this. */
     rr_alt = s1;
@@ -1090,17 +922,6 @@ static SECP256K1_INLINE void secp256k1_ge_storage_cmov(secp256k1_ge_storage *r, 
     secp256k1_fe_storage_cmov(&r->y, &a->y, flag);
 }
 
-#if defined(BK_HAS_GLV)
-static void secp256k1_ge_mul_lambda(secp256k1_ge *r, const secp256k1_ge *a) {
-    SECP256K1_GE_VERIFY(a);
-
-    *r = *a;
-    secp256k1_fe_mul(&r->x, &r->x, &secp256k1_const_beta);
-
-    SECP256K1_GE_VERIFY(r);
-}
-#endif
-
 static int secp256k1_ge_is_in_correct_subgroup(const secp256k1_ge *ge) {
     SECP256K1_GE_VERIFY(ge);
 
@@ -1120,7 +941,7 @@ static int secp256k1_ge_is_in_correct_subgroup(const secp256k1_ge *ge) {
     }
 #else
     (void)ge;
-    /* bk383, bk511 and satp521d1 have cofactor 1, so the subgroup is the entire curve. */
+    /* The cofactor is 1, so the subgroup is the entire curve. */
     return 1;
 #endif
 }
@@ -1147,7 +968,6 @@ SECP256K1_INLINE static int secp256k1_ge_impl_x_frac_on_curve_var(const secp256k
     secp256k1_fe_sqr(&t, xn); /* t = xn^2 */
     secp256k1_fe_mul(&r, &r, &t); /* r = xd*xn^3 */
     secp256k1_fe_sqr(&t, xd); /* t = xd^2 */
-#if defined(BK_A_IS_MINUS_3)
     {
         /* (xn/xd)^3 - 3(xn/xd) + B is square <=> xd*xn^3 - 3*xn*xd^3 + B*xd^4 is square. */
         secp256k1_fe u;
@@ -1160,12 +980,6 @@ SECP256K1_INLINE static int secp256k1_ge_impl_x_frac_on_curve_var(const secp256k
         secp256k1_fe_mul(&t, &t, &bk_fe_const_b); /* t = B*xd^4 */
         secp256k1_fe_add(&r, &t);
     }
-#else
-    secp256k1_fe_sqr(&t, &t); /* t = xd^4 */
-    VERIFY_CHECK(SECP256K1_B <= 31);
-    secp256k1_fe_mul_int(&t, SECP256K1_B); /* t = B*xd^4 */
-    secp256k1_fe_add(&r, &t); /* r = xd*xn^3 + B*xd^4 */
-#endif
     return secp256k1_fe_is_square_var(&r);
 }
 static int secp256k1_ge_x_frac_on_curve_var(const secp256k1_fe *xn, const secp256k1_fe *xd) {

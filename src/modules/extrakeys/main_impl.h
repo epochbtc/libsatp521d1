@@ -108,7 +108,7 @@ int BK_FN(keypair_tweak_add)(const BK_CONTEXT *ctx, BK_KEYPAIR *keypair, const u
     ret = secp256k1_keypair_load(ctx, &sk, &pk, keypair);
     memset(keypair, 0, sizeof(*keypair));
 
-    /* Unlike secp256k1_keypair_xonly_tweak_add, bk curves use full xy keys so
+    /* Unlike secp256k1_keypair_xonly_tweak_add, the keys are full xy keys so
      * no even-y negation is performed. ret_sk depends only on tweak overflow
      * and whether sk + tweak == 0, which matches the public pubkey tweak
      * result for valid keypairs and is returned by this function. Declassify

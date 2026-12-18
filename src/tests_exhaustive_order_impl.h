@@ -42,9 +42,8 @@ static void ex_scalar_bytes(unsigned char out[BK_L], int v) {
 }
 
 /* Encode small integer v in [0, EXHAUSTIVE_TEST_ORDER) so that FIPS 186-5
- * bits2int recovers v exactly: bk383/bk511 right-shift their L-byte message
- * by 1 bit (BK_SC_BITS == 8*BK_L - 1); the 64-byte satp521d1 message is
- * shorter than the order and is used as is. */
+ * bits2int recovers v exactly: the 64-byte message is shorter than the
+ * order and is used as is. */
 static void ex_ecdsa_msg_bytes(unsigned char out[BK_L], int v) {
 #if 8 * BK_ECDSA_MSG_BYTES > BK_SC_BITS
     unsigned int shifted = ((unsigned int)v) << 1;
@@ -143,13 +142,6 @@ static void ex_test_scalar(void) {
             CHECK_EX(secp256k1_scalar_is_one(&tmp), "ex scalar a*inv == 1", a);
         }
 
-#if defined(BK_HAS_GLV)
-        secp256k1_scalar_split_lambda(&r1, &r2, &sa);
-        secp256k1_scalar_set_int(&tmp, EXHAUSTIVE_TEST_LAMBDA);
-        secp256k1_scalar_mul(&tmp, &tmp, &r2);
-        secp256k1_scalar_add(&tmp, &tmp, &r1);
-        CHECK_EX(secp256k1_scalar_eq(&tmp, &sa), "ex scalar split_lambda", a);
-#else
         {
             int i;
             secp256k1_scalar_split_half(&r1, &r2, &sa);
@@ -160,7 +152,6 @@ static void ex_test_scalar(void) {
             secp256k1_scalar_add(&tmp, &tmp, &r1);
             CHECK_EX(secp256k1_scalar_eq(&tmp, &sa), "ex scalar split_half", a);
         }
-#endif
 
         for (b = 0; b < EXHAUSTIVE_TEST_ORDER; b++) {
             secp256k1_scalar sb, sum, prod;
@@ -196,12 +187,6 @@ static void ex_test_group(const secp256k1_ge *group, const secp256k1_gej *groupj
             secp256k1_gej_neg(&tmpj, &groupj[i]);
             CHECK_EX(secp256k1_gej_eq_ge_var(&tmpj, &group[EXHAUSTIVE_TEST_ORDER - i]), "ex gej_neg", i);
 
-#if defined(BK_HAS_GLV)
-            /* Endomorphism lambda */
-            secp256k1_ge_mul_lambda(&tmp, &group[i]);
-            CHECK_EX(secp256k1_ge_eq_var(&tmp, &group[(i * (int)EXHAUSTIVE_TEST_LAMBDA) % EXHAUSTIVE_TEST_ORDER]),
-                     "ex ge_mul_lambda", i);
-#endif
 
             /* Correct subgroup membership */
             CHECK_EX(secp256k1_ge_is_in_correct_subgroup(&group[i]) == 1, "ex subgroup valid", i);
@@ -277,16 +262,7 @@ static void ex_test_ecmult(const BK_CONTEXT *ctx, const secp256k1_ge *group, con
             secp256k1_scalar_set_int(&sc, (unsigned int)i);
             secp256k1_ecmult_const(&rj, &group[j], &sc);
             CHECK_EX(secp256k1_gej_eq_ge_var(&rj, &group[prod]), "ex ecmult_const", j * EXHAUSTIVE_TEST_ORDER + i);
-#if defined(BK_HAS_GLV)
-            if (j > 0 && prod > 0) {
-                CHECK_EX(secp256k1_ecmult_const_xonly(&out_x, &group[j].x, NULL, &sc, 1) == 1,
-                         "ex ecmult_const_xonly ok", j * EXHAUSTIVE_TEST_ORDER + i);
-                CHECK_EX(secp256k1_fe_equal(&out_x, &group[prod].x),
-                         "ex ecmult_const_xonly eq", j * EXHAUSTIVE_TEST_ORDER + i);
-            }
-#else
             (void)out_x;
-#endif
         }
     }
 

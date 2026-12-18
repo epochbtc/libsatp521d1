@@ -1,6 +1,6 @@
-/* libFuzzer target: differential Schnorr verification comparing the fast 4D
- * Eisenstein-Antipa-GLV path (bk_ecmult_verify_4d via schnorrsig_verify)
- * against the independent 2D verification path (bk_schnorr_verify_2d). */
+/* libFuzzer target: differential Schnorr verification comparing the public
+ * schnorrsig_verify (parsing, challenge, checks) against a direct call of the
+ * verification core (bk_schnorr_verify_2d). */
 
 #include <stddef.h>
 #include <stdint.h>
@@ -51,7 +51,7 @@ static int verify_2d_ref(
 int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size) {
     BK_CONTEXT *ctx = fuzz_ctx();
 
-    /* 1. Arbitrary (sig, pk, msg): 4D verify MUST match 2D verify bit-for-bit. */
+    /* 1. Arbitrary (sig, pk, msg): the API and the core MUST agree. */
     if (size >= 3 * BK_L) {
         const unsigned char *sig = data;
         const unsigned char *pk_in = data + 2 * BK_L;
@@ -60,13 +60,13 @@ int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size) {
         BK_PUBKEY pk;
 
         if (BK_FN(ec_pubkey_parse)(ctx, &pk, pk_in, BK_L)) {
-            int r4d = BK_FN(schnorrsig_verify)(ctx, sig, msg, msglen, &pk);
-            int r2d = verify_2d_ref(ctx, sig, msg, msglen, &pk);
-            FUZZ_CHECK(r4d == r2d);
+            int r_api = BK_FN(schnorrsig_verify)(ctx, sig, msg, msglen, &pk);
+            int r_core = verify_2d_ref(ctx, sig, msg, msglen, &pk);
+            FUZZ_CHECK(r_api == r_core);
         }
     }
 
-    /* 2. Valid sign -> verify both 4D and 2D accept, and mutated sigs agree. */
+    /* 2. Valid sign -> both accept, and mutated sigs agree. */
     if (size >= BK_L + 32 && BK_FN(ec_seckey_verify)(ctx, data)) {
         BK_KEYPAIR kp;
         BK_PUBKEY pk;
@@ -84,7 +84,7 @@ int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size) {
         FUZZ_CHECK(BK_FN(schnorrsig_verify)(ctx, sig, msg, msglen, &pk) == 1);
         FUZZ_CHECK(verify_2d_ref(ctx, sig, msg, msglen, &pk) == 1);
 
-        /* Perturb R and s and confirm 4D == 2D == 0. */
+        /* Perturb R and s and confirm both reject. */
         sig[0] ^= 0x80;
         FUZZ_CHECK(BK_FN(schnorrsig_verify)(ctx, sig, msg, msglen, &pk) == 0);
         FUZZ_CHECK(verify_2d_ref(ctx, sig, msg, msglen, &pk) == 0);

@@ -51,7 +51,6 @@ static int bk_keyagg_cache_load(const BK_CONTEXT *ctx, bk_keyagg_cache_internal 
     return 1;
 }
 
-#if defined(BK_HASH_SHA512)
 /* Computes pks_hash = tagged_sha512(BK_NAME "/KeyAgg list", pk[0] || ... || pk[np-1]) (64 bytes) */
 static int bk_musig_compute_pks_hash(const BK_CONTEXT *ctx, unsigned char *pks_hash, const BK_PUBKEY * const *pks, size_t np) {
     bk_sha512 sha;
@@ -72,29 +71,6 @@ static int bk_musig_compute_pks_hash(const BK_CONTEXT *ctx, unsigned char *pks_h
     bk_sha512_clear(&sha);
     return 1;
 }
-#else
-/* Computes pks_hash = tagged_sha256(BK_NAME "/KeyAgg list", pk[0] || ... || pk[np-1]) */
-static int bk_musig_compute_pks_hash(const BK_CONTEXT *ctx, unsigned char *pks_hash, const BK_PUBKEY * const *pks, size_t np) {
-    const secp256k1_hash_ctx *hash_ctx = secp256k1_get_hash_context(ctx);
-    secp256k1_sha256 sha;
-    size_t i;
-
-    secp256k1_sha256_initialize_tagged(hash_ctx, &sha, bk_musig_keyagglist_tag, sizeof(bk_musig_keyagglist_tag) - 1);
-    for (i = 0; i < np; i++) {
-        unsigned char ser[BK_L];
-        size_t ser_len = sizeof(ser);
-        if (!BK_FN(ec_pubkey_serialize)(ctx, ser, &ser_len, pks[i], BK_EC_COMPRESSED)) {
-            secp256k1_sha256_clear(&sha);
-            return 0;
-        }
-        VERIFY_CHECK(ser_len == sizeof(ser));
-        secp256k1_sha256_write(hash_ctx, &sha, ser, sizeof(ser));
-    }
-    secp256k1_sha256_finalize(hash_ctx, &sha, pks_hash);
-    secp256k1_sha256_clear(&sha);
-    return 1;
-}
-#endif
 
 /* Compute KeyAgg coefficient which is constant 1 for the second pubkey and
  * otherwise hash_to_scalar(BK_NAME "/KeyAgg coefficient", pks_hash || ser(pk)).
