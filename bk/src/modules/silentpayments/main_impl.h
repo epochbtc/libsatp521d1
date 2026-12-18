@@ -8,27 +8,7 @@
 #ifndef BK_MODULE_SILENTPAYMENTS_MAIN_H
 #define BK_MODULE_SILENTPAYMENTS_MAIN_H
 
-#if BK_CURVE == 383
-#include "../../../include/bk383_silentpayments.h"
-#define BK_SP_RECIPIENT_GROUP_LIMIT BK383_SILENTPAYMENTS_RECIPIENT_GROUP_LIMIT
-#define BK_SP_RECIPIENT             bk383_silentpayments_recipient
-#define BK_SP_LABEL                 bk383_silentpayments_label
-#define BK_SP_PREVOUTS_SUMMARY      bk383_silentpayments_prevouts_summary
-#define BK_SP_LABEL_LOOKUP          bk383_silentpayments_label_lookup
-#define BK_SP_FOUND_OUTPUT          bk383_silentpayments_found_output
-#define BK_SP_MAGIC_PREFIX_0        0xb3
-#define BK_SP_MAGIC_PREFIX_1        0x83
-#elif BK_CURVE == 511
-#include "../../../include/bk511_silentpayments.h"
-#define BK_SP_RECIPIENT_GROUP_LIMIT BK511_SILENTPAYMENTS_RECIPIENT_GROUP_LIMIT
-#define BK_SP_RECIPIENT             bk511_silentpayments_recipient
-#define BK_SP_LABEL                 bk511_silentpayments_label
-#define BK_SP_PREVOUTS_SUMMARY      bk511_silentpayments_prevouts_summary
-#define BK_SP_LABEL_LOOKUP          bk511_silentpayments_label_lookup
-#define BK_SP_FOUND_OUTPUT          bk511_silentpayments_found_output
-#define BK_SP_MAGIC_PREFIX_0        0xb5
-#define BK_SP_MAGIC_PREFIX_1        0x11
-#elif BK_CURVE == 521
+#if BK_CURVE == 521
 #include "../../../include/satp521d1_silentpayments.h"
 #define BK_SP_RECIPIENT_GROUP_LIMIT SATP521D1_SILENTPAYMENTS_RECIPIENT_GROUP_LIMIT
 #define BK_SP_RECIPIENT             satp521d1_silentpayments_recipient
@@ -39,7 +19,7 @@
 #define BK_SP_MAGIC_PREFIX_0        0x52
 #define BK_SP_MAGIC_PREFIX_1        0x1d
 #else
-#error "silentpayments requires BK_CURVE 383, 511 or 521"
+#error "silentpayments requires BK_CURVE 521"
 #endif
 
 static const unsigned char bk_sp_prevouts_summary_magic[4] = {

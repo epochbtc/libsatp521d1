@@ -8,17 +8,11 @@
 #ifndef BK_MODULE_ECDH_MAIN_H
 #define BK_MODULE_ECDH_MAIN_H
 
-#if BK_CURVE == 383
-#include "../../../include/bk383_ecdh.h"
-#define BK_ECDH_HASH_FUNCTION bk383_ecdh_hash_function
-#elif BK_CURVE == 511
-#include "../../../include/bk511_ecdh.h"
-#define BK_ECDH_HASH_FUNCTION bk511_ecdh_hash_function
-#elif BK_CURVE == 521
+#if BK_CURVE == 521
 #include "../../../include/satp521d1_ecdh.h"
 #define BK_ECDH_HASH_FUNCTION satp521d1_ecdh_hash_function
 #else
-#error "ecdh requires BK_CURVE 383, 511 or 521"
+#error "ecdh requires BK_CURVE 521"
 #endif
 
 #if defined(BK_HASH_SHA512)

@@ -2,7 +2,7 @@
 
 - **Upstream repository:** `https://github.com/bitcoin-core/secp256k1`
 - **Base commit:** `813a75ea98aa5fde3956951114bdab0000e7d66d` (`v0.8.0-144-g813a75e`)
-- **Upstream files modified:** none under `src/` or `include/` (outside `bk/`, only `.github/workflows/ci.yml`, `.github/workflows/bk-bench.yml`, `.github/actions/run-in-docker-action/action.yml`, `.github/scripts/gcp-runner-startup.sh`, `README.md`, and `SECURITY.md` are modified or added for libbkcurves CI and governance notices; libsatp521d1 moved that `README.md` to `doc/README-libbkcurves.md`, wrote a new `README.md`, added `.github/workflows/satp521d1.yml` and limited `ci.yml` to manual runs).
+- **Upstream files modified:** none under `src/` or `include/`. Outside `bk/`: libbkcurves modified `.github/actions/run-in-docker-action/action.yml` and `SECURITY.md`, and libsatp521d1 replaced `README.md` (provenance in `doc/PROVENANCE.md`), replaced the CI (`.github/workflows/satp521d1.yml` on GitHub-hosted runners; upstream's `ci.yml`, which needed libbkcurves' own runners, and libbkcurves' `bk-bench.yml` were removed).
 
 Run `python3 bk/tools/check_upstream_sync.py` after any upstream rebase or cherry-pick to detect which upstream blobs changed relative to the ledger below.
 
@@ -31,11 +31,11 @@ Run `python3 bk/tools/check_upstream_sync.py` after any upstream rebase or cherr
 
 ## Curve-Parameterized / Adapted Files in `bk/src`
 
-These files were originally derived from upstream `v0.8.0` (`6e2c8bc`) and adapted for `bk383` (`L = 48`) and `bk511` (`L = 64`), with post-0.8.0 fixes synced to `813a75e`:
+These files were originally derived from upstream `v0.8.0` (`6e2c8bc`) by libbkcurves and adapted for its `bk383` (`L = 48`) and `bk511` (`L = 64`) curves, with post-0.8.0 fixes synced to `813a75e`; libsatp521d1 adapted them to satp521d1 (`L = 66`) and removed bk383 and bk511:
 
 | `bk/src` path | Upstream counterpart | `813a75e` git blob SHA-1 |
 |---|---|---|
-| `bk_impl.h`, `bk383.c`, `bk511.c` | `src/secp256k1.c` | `bdad19ec8a70af3e18284e48baf0bcf21984b6c4` |
+| `bk_impl.h`, `satp521d1.c` | `src/secp256k1.c` | `bdad19ec8a70af3e18284e48baf0bcf21984b6c4` |
 | `field.h` | `src/field.h` | `46069e0bf616c62cb57f191d9b7c0e5c6d5c489e` |
 | `field_impl.h`, `field_nxr*.h` | `src/field_impl.h` | `bb957d39a1665960f95212447bebf57631a59e3a` |
 | `scalar.h` | `src/scalar.h` | `2a5842b4e0734b6102f43b3cf8716da6c9a3d6ee` |
@@ -76,7 +76,6 @@ These files were originally derived from upstream `v0.8.0` (`6e2c8bc`) and adapt
 | `modules/musig/keyagg_impl.h` | `src/modules/musig/keyagg_impl.h` | `8b5c458cbe6daca3591a0dde557eb3a202fd3fec` |
 | `modules/musig/session.h` | `src/modules/musig/session.h` | `d6d76bc6c11d4041e5b285990a841e9e03459acd` |
 | `modules/musig/session_impl.h` | `src/modules/musig/session_impl.h` | `dffaeef4c272a1f317d657b9888bc0baf65f429d` |
-| `modules/ellswift/main_impl.h` | `src/modules/ellswift/main_impl.h` | `8297f11f5593b9f12eb1a67335bf71d684ef0beb` |
 | `modules/silentpayments/main_impl.h` | `src/modules/silentpayments/main_impl.h` | `88aaaf6ea83e85ae8fd6b999fca48de741c0dcd7` |
 | `tests.c`, `test_verify.c` | `src/tests.c` | `de040637d2364307f0fc9e0e979576d0d397f648` |
 | `bk_testrand.h` | `src/testrand_impl.h` | `5d7976f16312ac1ca16d35260d5772d3cd166d50` |

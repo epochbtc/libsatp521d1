@@ -1,6 +1,6 @@
 /* libFuzzer target: MuSig2 parsing (pubnonce, aggnonce, partial_sig), key
  * aggregation, tweaking, nonce generation/aggregation/processing, partial
- * signing/verification, and final signature aggregation for bk383/bk511. */
+ * signing/verification, and final signature aggregation for satp521d1. */
 
 #include <stddef.h>
 #include <stdint.h>

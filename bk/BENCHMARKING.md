@@ -1,101 +1,52 @@
-# Benchmarking libbkcurves
+# Benchmarking libsatp521d1
 
-This compares Schnorr signature verification on bk383 and bk511 with
-BIP 340 verification in libsecp256k1. Both are built from this repository with
-the same compiler, flags and timing harness. Results from many machines help
-set the sigop weights in the BIP drafts.
-
-## What you need
-
-- A C89 compiler: gcc, clang, or MSVC.
-  - On 64-bit gcc/clang, `libbkcurves` uses `__int128` (`7×55` / `9×57` limbs).
-  - On 64-bit MSVC (`x64`), it uses upstream's `SECP256K1_INT128_STRUCT` (`_umul128`).
-  - On 32-bit targets (or when forced with `-DUSE_FORCE_WIDEMUL_INT64`), it falls
-    back to the portable 32-bit path (`15×26` / `20×26` limbs and `modinv32`).
-- GNU `make` (`gmake` on the BSDs) and `git` on Unix-like systems. Python is not needed.
-
-It is tested on Linux x86-64, Linux ARM64 (gcc and clang), Apple Silicon macOS,
-Linux 32-bit fallback (`INT64`), and Windows MSVC (x64 `INT128_STRUCT` and
-32-bit `INT64` fallback) by the `bk bench` GitHub Actions workflow. If it does
-not build on your machine, the error output is a useful result too: send it.
+The benchmarks compare satp521d1 with upstream libsecp256k1, both built from
+this repository with the same compiler, flags and timing harness.
 
 ## Run it
 
 ```sh
-git clone https://github.com/rbitcoin-org/libbkcurves.git
-cd libbkcurves/bk
+cd bk
 ./bench.sh
 ```
 
-The script does four things:
-
-1. It builds everything.
-2. It runs every test. If any test fails, it stops and prints no timings.
-3. It runs the benchmarks.
-4. It writes the results, with your CPU, OS, compiler, flags and commit, to
-   `bench-results-<hostname>.txt`.
-
-Send that file back.
-
-A run takes about a minute. Before you start:
-
-- Close busy programs.
-- Plug in a laptop.
-
-If you have time, a second run with another compiler or with native tuning
-also helps:
+The script builds everything, runs every test (and stops without timings if
+one fails), runs the benchmarks, and writes the results with the CPU, OS,
+compiler, flags and commit to `bench-results-<hostname>.txt`. Close busy
+programs first and plug in a laptop. Other settings:
 
 ```sh
 CC=clang ./bench.sh
 CFLAGS="-O3 -march=native" ./bench.sh
 ```
 
-Each run overwrites the results file. Rename the file between runs.
+## What the three programs print
 
-## Reading the output
+- `verify_bench`: Schnorr verification, in microseconds per signature: key
+  parsing (which includes a square root), verification with a parsed key, and
+  both together, for secp256k1 (BIP 340) and satp521d1 (bip-bk-schnorr), with
+  the ratio to secp256k1. The satp521d1 signatures come from
+  `tools/reference.py` (`tools/gen_sigdata.py`) and are the ones the tests
+  check.
+- `fe_bench`: single field operations in nanoseconds. It also runs the
+  generic field code at secp256k1's size next to upstream's own field code,
+  which shows how close the generic code gets.
+- `ops_bench`: key generation, ECDSA sign and verify, Schnorr sign and
+  verify, and ECDH, in microseconds, for secp256k1 and satp521d1, with the
+  ratio.
 
-```
-                        key parse     verify parse+verify    ratio   weight
-secp256k1 (BIP 340)          3.53      22.67        26.36     1.00       50
-bk383                        7.19      49.17        56.73     2.15      108
-bk511                       12.68      87.04       100.43     3.81      191
-```
-
-- **key parse**: decoding a public key, which includes a square root.
-- **verify**: verifying a signature against a key that is already parsed.
-- **parse+verify**: what a script interpreter does for each signature
-  check. All three columns are in microseconds per signature.
-- **ratio**: parse+verify relative to secp256k1.
-- **weight**: 50 × ratio. It is the sigops budget the key would charge,
-  against 50 for BIP 340.
-
-Both `bk383` (7×55 limbs) and `bk511` (9×57 limbs) are strictly portable C
-(no assembly). On x86-64, upstream libsecp256k1 is built with `USE_ASM_X86_64`
-(which enables its x86-64 scalar assembly while field arithmetic stays in C
-`field_5x52_int128`), as its configure script does by default. Building
-with `CFLAGS="-O2 -DUSE_FORCE_WIDEMUL_INT64"` benchmarks the 32-bit fallback
-(15×26 / 20×26 limbs) against 32-bit libsecp256k1 (10×26 limbs).
-
-`fe_bench` times single field operations. It first runs the generic code at
-secp256k1's size, so you can see that the generic code matches upstream there.
-
-## What is measured
-
-- **Signatures:** 64 signatures per curve. The bk signatures come from the
-  Python reference implementation (`tools/gen_sigdata.py`), and the tests
-  check those same signatures. The secp256k1 signatures are made at startup.
-- **Messages:** all are 32 bytes.
-- **Timing:** each figure is the best of 7 rounds.
-- **Pinning:** on Linux, `taskset` pins the run to one core.
-- **Window size:** both libraries use static precomputed tables for a 15-bit
-  generator window (other sizes up to 15 can be selected via
-  `ECMULT_WINDOW_SIZE`; larger windows require `make precompute-ecmult`).
+satp521d1's field is portable generated C (9×58 limbs; 21×25 with
+`-DUSE_FORCE_WIDEMUL_INT64`). On x86-64, upstream libsecp256k1 is built with
+`USE_ASM_X86_64`, as its configure script does by default. Each figure is the
+best of several rounds; on Linux, `taskset` pins the run to one core. Shared
+or busy machines move the numbers: compare ratios within one run.
 
 ## Doing it by hand
 
 ```sh
 make check                      # tests only
-make bench                      # tests, then both benchmarks
+make bench                      # tests, then the benchmarks
 make bench CC=clang CFLAGS=-O3  # other settings; run `make clean` first
 ./build/verify_bench 100 9      # more iterations and rounds
+./build/ops_bench 40 9
 ```

@@ -1,5 +1,5 @@
 /* libFuzzer target: public key parsing, serialization, comparison, negation,
- * combination, tweaking, keypair ops, and ECDH symmetry for bk383/bk511. */
+ * combination, tweaking, keypair ops, and ECDH symmetry for satp521d1. */
 
 #include <stddef.h>
 #include <stdint.h>

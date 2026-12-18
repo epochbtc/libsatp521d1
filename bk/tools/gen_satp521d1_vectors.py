@@ -2,7 +2,7 @@
 """Generate the satp521d1 test vectors from reference.py:
 
     bk/vectors/satp521d1-schnorr.csv   bip-bk-schnorr signatures (same columns
-                                       as test-vectors.csv)
+                                       as the bip-bk-schnorr vectors)
     bk/vectors/satp521d1-ecdsa.csv     ECDSA with RFC 6979 (HMAC-SHA512) nonces
 
 Every expected value comes from reference.py (Python integers and hashlib).

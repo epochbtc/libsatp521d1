@@ -8,17 +8,11 @@
 #ifndef BK_MODULE_RECOVERY_MAIN_H
 #define BK_MODULE_RECOVERY_MAIN_H
 
-#if BK_CURVE == 383
-#include "../../../include/bk383_recovery.h"
-#define BK_ECDSA_RECOVERABLE_SIGNATURE bk383_ecdsa_recoverable_signature
-#elif BK_CURVE == 511
-#include "../../../include/bk511_recovery.h"
-#define BK_ECDSA_RECOVERABLE_SIGNATURE bk511_ecdsa_recoverable_signature
-#elif BK_CURVE == 521
+#if BK_CURVE == 521
 #include "../../../include/satp521d1_recovery.h"
 #define BK_ECDSA_RECOVERABLE_SIGNATURE satp521d1_ecdsa_recoverable_signature
 #else
-#error "recovery requires BK_CURVE 383, 511 or 521"
+#error "recovery requires BK_CURVE 521"
 #endif
 
 static void secp256k1_ecdsa_recoverable_signature_load(

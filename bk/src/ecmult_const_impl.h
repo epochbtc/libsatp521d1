@@ -87,24 +87,6 @@ static const secp256k1_scalar secp256k1_ecmult_const_K =
 /* No endomorphism: K = 2^ECMULT_CONST_BITS - 1 (mod EXHAUSTIVE_TEST_ORDER). */
 static const secp256k1_scalar secp256k1_ecmult_const_K =
     (((1U << ECMULT_CONST_BITS) - 1U) % EXHAUSTIVE_TEST_ORDER);
-#elif BK_CURVE == 383
-#  if ECMULT_CONST_BITS == 192
-static const secp256k1_scalar secp256k1_ecmult_const_K = {BK_ECMULT_CONST_K_192};
-#  elif ECMULT_CONST_BITS == 195
-static const secp256k1_scalar secp256k1_ecmult_const_K = {BK_ECMULT_CONST_K_195};
-#  else
-#    error "Unknown ECMULT_CONST_BITS for bk383"
-#  endif
-#elif BK_CURVE == 511
-#  if ECMULT_CONST_BITS == 256
-static const secp256k1_scalar secp256k1_ecmult_const_K = {BK_ECMULT_CONST_K_256};
-#  elif ECMULT_CONST_BITS == 258
-static const secp256k1_scalar secp256k1_ecmult_const_K = {BK_ECMULT_CONST_K_258};
-#  elif ECMULT_CONST_BITS == 260
-static const secp256k1_scalar secp256k1_ecmult_const_K = {BK_ECMULT_CONST_K_260};
-#  else
-#    error "Unknown ECMULT_CONST_BITS for bk511"
-#  endif
 #elif BK_CURVE == 521
 #  if ECMULT_CONST_BITS == 521
 static const secp256k1_scalar secp256k1_ecmult_const_K = {BK_ECMULT_CONST_K_521};
@@ -118,7 +100,7 @@ static const secp256k1_scalar secp256k1_ecmult_const_K = {BK_ECMULT_CONST_K_525}
 #    error "Unknown ECMULT_CONST_BITS for satp521d1"
 #  endif
 #else
-#  error "ecmult_const_impl.h needs BK_CURVE 383, 511 or 521"
+#  error "ecmult_const_impl.h needs BK_CURVE 521"
 #endif
 
 #if !defined(BK_HAS_GLV)

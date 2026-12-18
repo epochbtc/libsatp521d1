@@ -11,11 +11,7 @@
 #include "bk_curve.h"
 #include "util.h"
 
-#if BK_CURVE == 383
-#  define BK_SCRATCH_SPACE_STRUCT bk383_scratch_space_struct
-#elif BK_CURVE == 511
-#  define BK_SCRATCH_SPACE_STRUCT bk511_scratch_space_struct
-#elif BK_CURVE == 521
+#if BK_CURVE == 521
 #  define BK_SCRATCH_SPACE_STRUCT satp521d1_scratch_space_struct
 #else
 #  define BK_SCRATCH_SPACE_STRUCT secp256k1_scratch_space_struct

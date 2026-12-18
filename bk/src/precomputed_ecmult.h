@@ -32,17 +32,11 @@ static secp256k1_ge_storage bk_pre_g[ECMULT_TABLE_SIZE(WINDOW_G)];
 static secp256k1_ge_storage bk_pre_g_split[ECMULT_TABLE_SIZE(WINDOW_G)];
 #else
 #  define WINDOW_G ECMULT_WINDOW_SIZE
-#  if BK_CURVE == 383
-#    define bk_pre_g bk383_pre_g
-#    define bk_pre_g_split bk383_pre_g_split
-#  elif BK_CURVE == 511
-#    define bk_pre_g bk511_pre_g
-#    define bk_pre_g_split bk511_pre_g_split
-#  elif BK_CURVE == 521
+#  if BK_CURVE == 521
 #    define bk_pre_g satp521d1_pre_g
 #    define bk_pre_g_split satp521d1_pre_g_split
 #  else
-#    error "precomputed_ecmult.h needs BK_CURVE 383, 511 or 521"
+#    error "precomputed_ecmult.h needs BK_CURVE 521"
 #  endif
 SECP256K1_LOCAL_VAR const secp256k1_ge_storage bk_pre_g[ECMULT_TABLE_SIZE(WINDOW_G)];
 SECP256K1_LOCAL_VAR const secp256k1_ge_storage bk_pre_g_split[ECMULT_TABLE_SIZE(WINDOW_G)];

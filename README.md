@@ -7,13 +7,15 @@ Schnorr signatures, ECDH, public key recovery, MuSig2 and Silent Payments.
 > **Research code. It has not been audited. Do not use it to protect real
 > funds or in consensus code.**
 
-This library is derived from
+This library implements satp521d1 only. It is derived from
 [libbkcurves](https://github.com/rbitcoin-org/libbkcurves) by reardencode,
-which is itself derived from libsecp256k1 by the Bitcoin Core developers. It
-adds satp521d1 as a third curve next to libbkcurves' `bk383` and `bk511`, which
-are kept and still tested. The original README of libbkcurves and
-libsecp256k1 is in [doc/README-libbkcurves.md](doc/README-libbkcurves.md).
-All code is under the MIT license ([COPYING](COPYING)).
+which adapts libsecp256k1 to larger curves and implements his `bk383` and
+`bk511` curves, and through it from
+[libsecp256k1](https://github.com/bitcoin-core/secp256k1) by the Bitcoin Core
+developers. The git history of both is kept; bk383 and bk511 themselves were
+removed from this repository (use libbkcurves for them).
+[doc/PROVENANCE.md](doc/PROVENANCE.md) says what came from where. All code is
+under the MIT license ([COPYING](COPYING)).
 
 ## The curve
 
@@ -21,12 +23,34 @@ All code is under the MIT license ([COPYING](COPYING)).
 The group has prime order `n` (cofactor 1, `n < p`, about `2^521`), and the
 quadratic twist also has prime order. `b = 167884` is the smallest positive
 `b` with both properties; the generator is the point with the smallest `x`
-(`x = 4`) and even `y`. It is the curve listed as "(NEW) Curve P-521" in
-Microsoft Research's NUMS curve-selection talks, with a generator and a name
-added here. It has no efficient endomorphism.
+(`x = 4`) and even `y`. It has no efficient endomorphism.
 
 The full specification, with constants, encodings, hash tags and the
 signature schemes, is in [bk/doc/satp521d1.md](bk/doc/satp521d1.md).
+
+### Prior art
+
+The curve was derived independently from these requirements: P-521's field
+and `a = -3`, cofactor 1, the smallest positive `b` that makes both the curve
+order and the twist order prime, and the generator with the smallest `x` and
+even `y`.
+
+A search for prior art afterwards found this exact curve (`b = 167884` over
+`2^521 - 1`) in a table in talks from Microsoft Research's NUMS
+curve-selection work, which used the same selection rule:
+
+- Michael Naehrig, "Selecting Elliptic Curves for Cryptography: 'Real World'
+  Issues", University of Washington number theory seminar, 2015-04-28:
+  <https://cryptosith.org/michael/data/talks/2015-04-28-UWNumberTheorySeminar.pdf>
+- The underlying work: Joppe W. Bos, Craig Costello, Patrick Longa, Michael
+  Naehrig, "Selecting Elliptic Curves for Cryptography: An Efficiency and
+  Security Analysis", Journal of Cryptographic Engineering 6 (2016); IACR
+  ePrint 2014/130: <https://eprint.iacr.org/2014/130>
+
+The selection rule and the first listing of `b = 167884` are theirs. The
+curve was not among the published NUMS curves, and no generator, name or
+implementation for it was found, so the generator, the name and the
+implementation here are new.
 
 | | bytes |
 |---|---|
@@ -49,8 +73,8 @@ is needed only to regenerate files and for the differential test.
 
 ```sh
 cd bk
-make -j4 check                  # tests for satp521d1, bk383, bk511 and the secp256k1 cross-check
-make check-exhaustive-orders    # whole-group tests on small subgroups (orders 7, 13, 199 for satp521d1)
+make -j4 check                  # all tests, plus a cross-check of the generic field code at secp256k1's size
+make check-exhaustive-orders    # whole-group tests on small subgroups (orders 7, 13, 199)
 make check-fuzz                 # standalone fuzz targets
 make check-ctime                # constant-time tests (needs valgrind)
 make diff-satp521d1 DIFF_N=2000 # compare with the Python reference, tools/reference.py
@@ -59,7 +83,7 @@ make bench                      # benchmarks
 
 `make` builds `bk/build/libsatp521d1.a`. Link it with the headers in
 `bk/include/satp521d1*.h`. All symbols carry the `satp521d1_` prefix, so the
-library links next to libsecp256k1 and the bk curves.
+library links next to libsecp256k1.
 
 ```c
 #include "satp521d1.h"
@@ -82,23 +106,21 @@ Test vectors are in `bk/vectors/satp521d1-schnorr.csv` and
 `make bench` (in `bk/`) prints these. One run on an x86-64 machine, gcc -O2,
 microseconds per operation from `ops_bench`, the best of 7 rounds:
 
-| | secp256k1 | bk511 | satp521d1 | satp521d1 / secp256k1 |
-|---|---:|---:|---:|---:|
-| key generation | 17.5 | 76.4 | 90.1 | 5.2 |
-| ECDSA sign | 24.5 | 87.9 | 112.6 | 4.6 |
-| ECDSA verify | 31.8 | 147.6 | 296.7 | 9.3 |
-| Schnorr sign | 18.8 | 82.5 | 113.6 | 6.1 |
-| Schnorr verify | 31.8 | 124.9 | 284.4 | 8.9 |
-| ECDH | 36.6 | 160.3 | 294.4 | 8.0 |
+| | secp256k1 | satp521d1 | satp521d1 / secp256k1 |
+|---|---:|---:|---:|
+| key generation | 17.5 | 90.1 | 5.2 |
+| ECDSA sign | 24.5 | 112.6 | 4.6 |
+| ECDSA verify | 31.8 | 296.7 | 9.3 |
+| Schnorr sign | 18.8 | 113.6 | 6.1 |
+| Schnorr verify | 31.8 | 284.4 | 8.9 |
+| ECDH | 36.6 | 294.4 | 8.0 |
 
 The machine was shared and busy, and repeated runs moved individual numbers
-by up to a third, so read the ratios, not the times. Signing and key
-generation cost about the same as on bk511; verification and ECDH cost about
-twice as much.
+by up to a third, so read the ratios, not the times.
 
 Verification costs more than on secp256k1 because the scalars are twice as
 long, field elements are 9 limbs instead of 5, and there is no endomorphism
-to halve the scalar (bk511 has one).
+to halve the scalar.
 
 ## Status
 

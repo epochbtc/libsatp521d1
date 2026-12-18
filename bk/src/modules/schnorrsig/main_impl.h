@@ -12,53 +12,21 @@
 # error "schnorrsig module requires ENABLE_MODULE_EXTRAKEYS"
 #endif
 
-#if BK_CURVE == 383
-#include "../../../include/bk383_schnorrsig.h"
-#define BK_NONCE_FUNCTION_HARDENED bk383_nonce_function_hardened
-#define BK_SCHNORRSIG_EXTRAPARAMS bk383_schnorrsig_extraparams
-#define BK_SCHNORRSIG_EXTRAPARAMS_MAGIC_INIT BK383_SCHNORRSIG_EXTRAPARAMS_MAGIC
-#elif BK_CURVE == 511
-#include "../../../include/bk511_schnorrsig.h"
-#define BK_NONCE_FUNCTION_HARDENED bk511_nonce_function_hardened
-#define BK_SCHNORRSIG_EXTRAPARAMS bk511_schnorrsig_extraparams
-#define BK_SCHNORRSIG_EXTRAPARAMS_MAGIC_INIT BK511_SCHNORRSIG_EXTRAPARAMS_MAGIC
-#elif BK_CURVE == 521
+#if BK_CURVE == 521
 #include "../../../include/satp521d1_schnorrsig.h"
 #define BK_NONCE_FUNCTION_HARDENED satp521d1_nonce_function_hardened
 #define BK_SCHNORRSIG_EXTRAPARAMS satp521d1_schnorrsig_extraparams
 #define BK_SCHNORRSIG_EXTRAPARAMS_MAGIC_INIT SATP521D1_SCHNORRSIG_EXTRAPARAMS_MAGIC
 #else
-#error "schnorrsig requires BK_CURVE 383, 511 or 521"
+#error "schnorrsig requires BK_CURVE 521"
 #endif
 
 static const unsigned char bkschnorr_aux_tag[] = BK_NAME "/aux";
 static const unsigned char bkschnorr_nonce_algo[] = BK_NAME "/nonce";
 static const unsigned char schnorrsig_extraparams_magic[4] = BK_SCHNORRSIG_EXTRAPARAMS_MAGIC_INIT;
 
-#if BK_CURVE == 383
-/* Precomputed SHA-256 midstates for "BK383/challenge/0" and "BK383/challenge/1". */
-static const uint32_t bkschnorr_challenge_mid0[8] = {
-    0x563d20aaul, 0x7cb6ca63ul, 0xf0497db7ul, 0xa4ad56b3ul,
-    0xaabf7a55ul, 0x83757a36ul, 0x2702b08aul, 0xe5882f86ul
-};
-static const uint32_t bkschnorr_challenge_mid1[8] = {
-    0xc2c0336eul, 0x84fbdf28ul, 0x6a0290a2ul, 0xcee3ea13ul,
-    0x2bed80cbul, 0xca7e20ecul, 0x4ca3b06aul, 0x2d605c2bul
-};
-#elif BK_CURVE == 511
-/* Precomputed SHA-256 midstates for "BK511/challenge/0" and "BK511/challenge/1". */
-static const uint32_t bkschnorr_challenge_mid0[8] = {
-    0x3a66c555ul, 0xb6b631d6ul, 0x9e13db07ul, 0x9db0b351ul,
-    0xe3b63abful, 0x4f4de250ul, 0x7c0ac128ul, 0xfa33767eul
-};
-static const uint32_t bkschnorr_challenge_mid1[8] = {
-    0x7c873f03ul, 0x87d472abul, 0x55d51530ul, 0x60efdbd8ul,
-    0x664b7369ul, 0xf48346fcul, 0x18459c72ul, 0xd0c0b70ful
-};
-#else
 /* SHA-512 curves: the challenge goes through bk_hash_wide with this tag. */
 static const unsigned char bkschnorr_challenge_tag[] = BK_NAME "/challenge";
-#endif
 
 static int nonce_function_bkschnorr_impl(
     const secp256k1_hash_ctx *hash_ctx,

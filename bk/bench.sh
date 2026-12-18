@@ -1,5 +1,5 @@
 #!/bin/sh
-# Build, test and benchmark libbkcurves, and write the results with the
+# Build, test and benchmark libsatp521d1, and write the results with the
 # machine details to one file to share. Needs a C compiler, make and git.
 #
 #   ./bench.sh                      # cc -O2
@@ -39,14 +39,14 @@ echo "running tests ..."
 make check >/dev/null
 
 {
-    echo "libbkcurves benchmark"
+    echo "libsatp521d1 benchmark"
     echo "commit:   $(git rev-parse --short HEAD 2>/dev/null || echo unknown)$(git diff --quiet 2>/dev/null || echo ' (modified)')"
     echo "date:     $(date -u '+%Y-%m-%d %H:%M UTC')"
     echo "cpu:      $cpu"
     echo "os:       $(uname -srm)"
     echo "compiler: $($CC --version 2>/dev/null | head -1)"
     echo "flags:    $CFLAGS${CPPFLAGS:+ (CPPFLAGS=$CPPFLAGS)}"
-    echo "config:   ECMULT_WINDOW_SIZE=${ECMULT_WINDOW_SIZE:-15} BK_MODULES=${BK_MODULES-all}"
+    echo "config:   ECMULT_WINDOW_SIZE=${ECMULT_WINDOW_SIZE:-15} MODULES=${MODULES-all}"
     dirty_status=$(git status --porcelain 2>/dev/null | wc -l | tr -d ' ')
     echo "dirty:    ${dirty_status} file(s)"
     echo "pinned:   ${pin:-no}"
@@ -57,6 +57,8 @@ make check >/dev/null
     echo "Field operations, nanoseconds (microbenchmark)"
     echo
     $pin ./build/fe_bench
+    echo
+    $pin ./build/ops_bench
 } > "$out"
 cat "$out"
 echo

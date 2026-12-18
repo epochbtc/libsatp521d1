@@ -10,15 +10,6 @@
 #include "bench_timer.h"
 #include <string.h>
 
-#if BK_CURVE == 383
-#include "../include/bk383.h"
-#include "../include/bk383_schnorrsig.h"
-#include "../src/testdata/bk383_sigs.h"
-#define FN(x) bk383_##x
-#define PK bk383_pubkey
-#define L 48
-#define ENTRY bench_verify_bk383
-#elif BK_CURVE == 521
 #include "../include/satp521d1.h"
 #include "../include/satp521d1_schnorrsig.h"
 #include "../src/testdata/satp521d1_sigs.h"
@@ -26,15 +17,6 @@
 #define PK satp521d1_pubkey
 #define L 66
 #define ENTRY bench_verify_satp521d1
-#else
-#include "../include/bk511.h"
-#include "../include/bk511_schnorrsig.h"
-#include "../src/testdata/bk511_sigs.h"
-#define FN(x) bk511_##x
-#define PK bk511_pubkey
-#define L 64
-#define ENTRY bench_verify_bk511
-#endif
 
 void ENTRY(struct verify_bench_result *out, int iters, int rounds);
 

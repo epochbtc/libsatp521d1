@@ -1,5 +1,5 @@
 /* libFuzzer target: DER, compact, and recoverable ECDSA signature parsing,
- * normalization, signing, recovery, and verification for bk383/bk511. */
+ * normalization, signing, recovery, and verification for satp521d1. */
 
 #include <stddef.h>
 #include <stdint.h>

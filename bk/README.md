@@ -1,116 +1,104 @@
-# bk: libsecp256k1 API parity for bk383 and bk511
+# bk: the satp521d1 library
 
-> This tree also carries a third curve, **satp521d1** (`y^2 = x^3 - 3x + 167884`
-> over `2^521 - 1`, `L = 66` bytes, SHA-512). It is specified in
-> [doc/satp521d1.md](doc/satp521d1.md) and built and tested by the same
-> Makefile; see the top-level [README](../README.md). The rest of this file
-> describes bk383 and bk511.
+This directory holds libsatp521d1: libsecp256k1's API for the curve
+satp521d1 (`y^2 = x^3 - 3x + 167884` over `2^521 - 1`, `L = 66` bytes,
+SHA-512), specified in [doc/satp521d1.md](doc/satp521d1.md). The rest of the
+repository is upstream libsecp256k1 (base commit `813a75e`, unmodified; see
+[UPSTREAM.md](UPSTREAM.md)), which the build uses for hashing and utilities
+and for comparison.
 
-This directory adapts libsecp256k1 (the rest of this repository, based on
-upstream `bitcoin-core/secp256k1` commit `813a75e`, unmodified; see
-[UPSTREAM.md](UPSTREAM.md)) to the `bk383` and `bk511` curves specified in the
-`rbitcoin-org/bips` drafts
-[`bip-bk-curves`](https://github.com/rbitcoin-org/bips/blob/bk-tapscript/bip-bk-curves.md)
-and
-[`bip-bk-schnorr`](https://github.com/rbitcoin-org/bips/blob/bk-tapscript/bip-bk-schnorr.md).
+The code is derived from libbkcurves by reardencode, which adapted
+libsecp256k1 to his curves bk383 and bk511 in this directory; those curves
+were removed here, and the directory keeps its name. See
+[../doc/PROVENANCE.md](../doc/PROVENANCE.md).
 
-Both `bk383` (`L = 48` bytes) and `bk511` (`L = 64` bytes) mirror upstream
-libsecp256k1 across the core library and all seven optional modules (using full
-`(x, y)` public keys rather than x-only keys, so the 9 upstream `xonly_*`
-functions are intentionally omitted and `keypair_tweak_add` is provided
-instead). Every public symbol is curve-prefixed (`bk383_*` and `bk511_*`) so
-`secp256k1`, `bk383`, and `bk511` can be linked and co-included together in
-the same C89 or C++ translation unit without collisions.
-
-> **Research code.** This implements draft specifications (`bip-bk-curves`,
-> `bip-bk-schnorr`, and adaptations of libsecp256k1 modules) and has not been
-> audited. Do not use it with real keys, real funds, or in consensus code.
+> **Research code.** Not audited. Do not use it with real keys, real funds,
+> or in consensus code.
 
 ## Full `(x, y)` public keys
 
-Because `p < 2^(8*L - 1)` for both `bk383` and `bk511`, bit 7 of byte 0 of a
-compressed point carries `y`-parity with zero byte overhead (`48` bytes for
-`bk383`, `64` bytes for `bk511`). Consequently, `bk383` and `bk511` use full
-`(x, y)` public keys (`bk*_pubkey`) throughout `extrakeys`, `schnorrsig`,
-`musig`, and `silentpayments` rather than x-only keys, eliminating parity
-negation and `y`-ambiguity across keypairs, Schnorr signing/verification,
-MuSig2 key aggregation/tweaking, and Silent Payments label scanning.
+Because `p < 2^(8*L - 1)`, bit 7 of byte 0 of a compressed point carries the
+`y` parity at no byte cost (66 bytes; bits 6 to 1 must be zero). satp521d1
+uses full `(x, y)` public keys (`satp521d1_pubkey`) throughout `extrakeys`,
+`schnorrsig`, `musig` and `silentpayments` instead of x-only keys, so there is
+no parity negation in keypairs, Schnorr signing and verification, MuSig2 key
+aggregation and tweaking, or Silent Payments label scanning.
 
 ## Public headers & modules
 
-Each curve ships the full 9-header set in `include/`:
-
-| Header (`*` = `bk383` or `bk511`) | Contents |
+| Header | Contents |
 |------|------|
-| `include/*.h` | Contexts, callbacks, custom SHA-256 compression, `selftest`, EC keys & tweaks, ECDSA sign/verify, `tagged_sha256` |
-| `include/*_preallocated.h` | Caller-managed context memory (`context_preallocated_*`) |
-| `include/*_ecdh.h` | Constant-time ECDH (`ENABLE_MODULE_ECDH`) |
-| `include/*_recovery.h` | Recoverable ECDSA signatures (`ENABLE_MODULE_RECOVERY`) |
-| `include/*_extrakeys.h` | Full `(x, y)` keypairs & tweaking (`ENABLE_MODULE_EXTRAKEYS`) |
-| `include/*_schnorrsig.h` | `bip-bk-schnorr` signing & verification (`ENABLE_MODULE_SCHNORRSIG`) |
-| `include/*_musig.h` | MuSig2 multi-signatures over full `(x, y)` keys (`ENABLE_MODULE_MUSIG`, see [doc/musig.md](doc/musig.md)) |
-| `include/*_ellswift.h` | ElligatorSwift encoding, decoding & BIP 324-style XDH (`ENABLE_MODULE_ELLSWIFT`, see [doc/ellswift.md](doc/ellswift.md)) |
-| `include/*_silentpayments.h` | BIP 352 Silent Payments over full `(x, y)` keys (`ENABLE_MODULE_SILENTPAYMENTS`, see [doc/silentpayments.md](doc/silentpayments.md)) |
+| `include/satp521d1.h` | Contexts, callbacks, `selftest`, EC keys & tweaks, ECDSA (64-byte digests, RFC 6979 over HMAC-SHA512), `tagged_sha512` |
+| `include/satp521d1_preallocated.h` | Caller-managed context memory (`context_preallocated_*`) |
+| `include/satp521d1_ecdh.h` | Constant-time ECDH, SHA-512 by default (`ENABLE_MODULE_ECDH`) |
+| `include/satp521d1_recovery.h` | Recoverable ECDSA signatures (`ENABLE_MODULE_RECOVERY`) |
+| `include/satp521d1_extrakeys.h` | Full `(x, y)` keypairs & tweaking (`ENABLE_MODULE_EXTRAKEYS`) |
+| `include/satp521d1_schnorrsig.h` | `bip-bk-schnorr` signing & verification (`ENABLE_MODULE_SCHNORRSIG`) |
+| `include/satp521d1_musig.h` | MuSig2 multi-signatures over full `(x, y)` keys (`ENABLE_MODULE_MUSIG`, see [doc/musig.md](doc/musig.md)) |
+| `include/satp521d1_silentpayments.h` | BIP 352-style Silent Payments over full `(x, y)` keys (`ENABLE_MODULE_SILENTPAYMENTS`, see [doc/silentpayments.md](doc/silentpayments.md)) |
 
-To benchmark, see [BENCHMARKING.md](BENCHMARKING.md).
+There is no ElligatorSwift module: the map in this tree needs `a = 0`. To
+benchmark, see [BENCHMARKING.md](BENCHMARKING.md).
 
 ## Layout
 
 | Path | What |
 |------|------|
-| `include/bk383*.h`, `include/bk511*.h` | Public C89/C++ headers (9 per curve) |
-| `src/bk383.c`, `src/bk511.c`, `src/precomputed_ecmult*_bk*.c` | One library translation unit per curve paired with static precomputed generator and comb tables (hidden visibility via `SECP256K1_LOCAL_VAR`, all internal functions static) |
-| `src/bk_impl.h`, `src/eckey_impl.h`, `src/ecdsa_impl.h`, `src/scratch*.h` | Core library, key serialization, RFC 6979 ECDSA, and scratch allocator |
-| `src/modules/{ecdh,recovery,extrakeys,schnorrsig,musig,ellswift,silentpayments}/` | Optional modules matching upstream `libsecp256k1` |
-| `src/field_nxr*.h` | Generic 64-bit radix-2^R field with N limbs: 7x55 for `bk383`, 9x57 for `bk511`, and 5x52 for checking against `secp256k1` |
-| `src/field_nxr32*.h` | Portable 32-bit (`SECP256K1_WIDEMUL_INT64`) radix-2^26 field fallback: 15x26 for `bk383`, 20x26 for `bk511`, 10x26 for `secp256k1` |
-| `src/scalar_impl.h` | Constant-time scalars in N 64-bit words, with 2D/4D GLV and Eisenstein splits |
-| `src/group*.h`, `src/ecmult*.h`, `src/modinv64*.h`, `src/modinv32*.h` | Upstream group law, wNAF/Strauss/Pippenger/comb/x-only `ecmult`, and constant-time Safegcd modular inversion (`modinv64` and `modinv32` fallback) |
+| `src/satp521d1.c`, `src/precomputed_ecmult*_satp521d1.c` | The library translation unit and its precomputed generator and comb tables (hidden visibility via `SECP256K1_LOCAL_VAR`, all internal functions static) |
+| `src/bk_impl.h`, `src/eckey_impl.h`, `src/ecdsa_impl.h`, `src/hash512*.h`, `src/scratch*.h` | Core library, key serialization, ECDSA, SHA-512 / HMAC-SHA512 / RFC 6979, and scratch allocator |
+| `src/modules/{ecdh,recovery,extrakeys,schnorrsig,musig,silentpayments}/` | Optional modules matching upstream `libsecp256k1` |
+| `src/field_nxr*.h` | Generic 64-bit radix-2^R field with N limbs: 9x58 for satp521d1, and 5x52 for checking against secp256k1 |
+| `src/field_nxr32*.h` | Portable 32-bit (`SECP256K1_WIDEMUL_INT64`) field fallback: 21x25 for satp521d1, 10x26 for secp256k1 |
+| `src/scalar_impl.h` | Constant-time scalars in N 64-bit words |
+| `src/group*.h`, `src/ecmult*.h`, `src/modinv64*.h`, `src/modinv32*.h` | Group law (with the `a = -3` doubling and addition), wNAF/Strauss/Pippenger/comb `ecmult`, and constant-time safegcd inversion |
 | `src/curves/` | Constants and straight-line mul/sqr code, generated by `tools/gen_curve.py` |
-| `src/testdata/` | Expected values, generated by `tools/gen_testdata.py`, `tools/gen_sigdata.py`, and `tools/gen_moduledata.py` |
-| `src/tests.c`, `src/test_verify.c`, `src/tests_exhaustive.c`, `src/ctime_tests.c` | Field/scalar/group tests, full API & module test vectors, real-curve algebraic boundary tests, true `EXHAUSTIVE_TEST_ORDER` (orders 7, 19, 43, 97) exhaustive group tests, and Valgrind constant-time tests |
-| `fuzz/` | 14 standalone & libFuzzer differential fuzz harnesses (`fuzz_ecdsa_der`, `fuzz_pubkey`, `fuzz_schnorr_diff`, `fuzz_musig`, `fuzz_silentpayments`, `fuzz_ellswift`, `fuzz_arith_diff` for both curves) |
-| `tools/reference.py`, `vectors/` | Python reference and BIP test vectors, vendored from the bips repo (SHA-256 verified against `vectors/SOURCE`) |
+| `src/testdata/` | Expected values, generated by `tools/gen_testdata.py`, `tools/gen_sigdata.py` and `tools/gen_moduledata.py` |
+| `src/tests.c`, `src/test_verify.c`, `src/tests_exhaustive.c`, `src/ctime_tests.c` | Field/scalar/group tests, API & module tests with known answers, real-curve boundary tests, `EXHAUSTIVE_TEST_ORDER` (orders 7, 13, 199) group tests, and constant-time tests |
+| `fuzz/` | Standalone & libFuzzer differential fuzz harnesses |
+| `tools/reference.py`, `vectors/` | Python reference and the test vectors it generates |
+| `tools/diff_satp521d1.{c,py}` | Differential test of the library against the reference |
 | `UPSTREAM.md` | Upstream base commit (`813a75e`) and per-file git blob ledger (`tools/check_upstream_sync.py`) |
-| `doc/` | Module specifications (`musig.md`, `ellswift.md`, `silentpayments.md`) |
+| `doc/` | The curve specification and module notes |
 | `perf/` | Benchmarks |
+
+The code paths for curves with a GLV endomorphism (`BK_HAS_GLV`) and `a = 0`
+are kept from libbkcurves but are not compiled for satp521d1.
 
 ## Security, packaging, and footprint notes
 
-- **SHA-256 collision ceiling:** While `bk383` and `bk511` provide ~191-bit and ~255-bit ECDLP security, `bip-bk-schnorr` and the adapted modules inherit SHA-256 (paired tagged hashes for wide scalars, 32-byte digests for `ecdh`, `ellswift_xdh`, `tagged_sha256`, and MuSig2 `pks_hash`), which caps generic hash-collision resistance at ~128 bits (the classic birthday bound of SHA-256).
-- **Fault-attack note:** Matching upstream `libsecp256k1`, `bk*_schnorrsig_sign*` does not verify the generated signature automatically; callers that require fault-attack protection should call `bk*_schnorrsig_verify` after signing.
+- **Fault-attack note:** Matching upstream `libsecp256k1`, `satp521d1_schnorrsig_sign*` does not verify the generated signature automatically; callers that require fault-attack protection should call `satp521d1_schnorrsig_verify` after signing.
 - **Stack clearing:** Secret-handling routines wipe stack temporaries via `secp256k1_memclear_explicit` on normal and error paths as best-effort defense-in-depth; C-level zeroing cannot guarantee that compilers do not leave copies in registers or spill slots.
-- **Standalone build & static linking:** `bk/` is currently built standalone via `bk/Makefile` (producing `libbk383.a` and `libbk511.a`; root Autotools/CMake integration is intentionally deferred). Define `BK383_STATIC` / `BK511_STATIC` when linking static archives on Windows.
-- **Footprint:** Hashing and utilities are used unchanged from upstream `../src`. The default `ECMULT_WINDOW_SIZE=15` precomputed tables occupy ~1.5 MB (`bk383`) / ~2.1 MB (`bk511`) of `.rodata`, and 4D verification (`bk_ecmult_verify_4d`) uses ~11.1 KiB (`bk383`) / ~14.3 KiB (`bk511`) of stack (measured on x86-64 GCC `-O2`); smaller tables can be selected via `ECMULT_WINDOW_SIZE`.
+- **Standalone build & static linking:** the library is built by `bk/Makefile` (producing `libsatp521d1.a`; there is no Autotools/CMake integration). Define `SATP521D1_STATIC` when linking the static archive on Windows.
+- **Footprint:** the default `ECMULT_WINDOW_SIZE=15` precomputed tables are a few megabytes of `.rodata`; smaller tables can be selected via `ECMULT_WINDOW_SIZE` (and `make precompute-ecmult`).
 
 ## Build and test
 
 ```sh
 make check                    # field, scalar, group, full API/module, and exhaustive tests (with and without -DVERIFY)
-make check-exhaustive-orders  # all 6 EXHAUSTIVE_TEST_ORDER small-order groups (383: 7,19,97; 511: 7,19,43)
-make check-fuzz               # all 14 standalone differential fuzz targets
-make check-ctime              # constant-time verification under Valgrind (core + all 7 modules)
-make bench                    # run all tests, then verify_bench and fe_bench
+make check-exhaustive-orders  # EXHAUSTIVE_TEST_ORDER groups of orders 7, 13 and 199 (EX_ORDERS="7 13" for the quick ones)
+make check-fuzz               # standalone differential fuzz targets
+make check-ctime              # constant-time tests under Valgrind
+make diff-satp521d1 DIFF_N=2000  # compare with tools/reference.py
+make bench                    # run all tests, then the benchmarks
 ```
 
-To exercise the 64-bit struct-int128 path (used on 64-bit MSVC), the 32-bit
-fallback, or custom module subsets:
+To exercise the 64-bit struct-int128 path (used on 64-bit MSVC) or the
+32-bit fallback:
 
 ```sh
 make clean && make CFLAGS="-O2 -DUSE_FORCE_WIDEMUL_INT128_STRUCT" check
 make clean && make CFLAGS="-O2 -DUSE_FORCE_WIDEMUL_INT64" check
-make clean && make BK_MODULES="" check build/bk383.o build/bk511.o
-make clean && make bench CC=clang CFLAGS="-O3 -march=native"
 ```
 
 ## Regenerating
 
 ```sh
-python3 tools/gen_curve.py      # src/curves/*.h
+python3 tools/gen_curve.py      # src/curves/{satp521d1,secp256k1}*.h
 python3 tools/gen_exhaustive_groups.py  # src/curves/bk_exhaustive_groups.h
-python3 tools/gen_testdata.py   # src/testdata/{bk383,bk511,secp256k1}.h
-python3 tools/gen_sigdata.py    # src/testdata/*_sigs.h (slow: about 3 minutes)
-python3 tools/gen_moduledata.py # src/testdata/*_modules.h
-make precompute-ecmult          # src/precomputed_ecmult_bk{383,511}.c (windows up to 15; pass ECMULT_WINDOW_SIZE=N for N > 15)
-make precompute-ecmult-gen      # src/precomputed_ecmult_gen_bk{383,511}.c (default comb configs; pass CFLAGS="-DCOMB_BLOCKS=... -DCOMB_TEETH=..." to regenerate another size)
+python3 tools/gen_testdata.py   # src/testdata/{satp521d1,secp256k1}.h
+python3 tools/gen_sigdata.py    # src/testdata/satp521d1_sigs.h
+python3 tools/gen_moduledata.py # src/testdata/satp521d1_modules.h
+python3 tools/gen_satp521d1_vectors.py  # vectors/satp521d1-*.csv
+make precompute-ecmult          # src/precomputed_ecmult_satp521d1.c
+make precompute-ecmult-gen      # src/precomputed_ecmult_gen_satp521d1.c
 ```

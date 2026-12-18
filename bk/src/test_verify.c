@@ -13,16 +13,8 @@
 #include "bk_impl.h"
 #include "bk_testrand.h"
 
-#if BK_CURVE == 383
-#include "testdata/bk383_sigs.h"
-#include "testdata/bk383_modules.h"
-#elif BK_CURVE == 511
-#include "testdata/bk511_sigs.h"
-#include "testdata/bk511_modules.h"
-#else
 #include "testdata/satp521d1_sigs.h"
 #include "testdata/satp521d1_modules.h"
-#endif
 
 static int test_count = 32;
 
@@ -1899,29 +1891,6 @@ static void test_ecdsa_api(void) {
         CHECK_T(memcmp(compact, compact2, sizeof(compact)) == 0, "der max eq", 0);
 
         /* Case 3 (bk511): exact seqlen == 127 (short-form) vs seqlen == 128 (long-form). */
-#if BK_CURVE == 511
-        {
-            /* lenR = 64, lenS = 59 -> seqlen = 4 + 64 + 59 = 127 (short-form, total 129). */
-            memset(sbuf, 0, BK_L);
-            memset(sbuf + 5, 0x44, 59);
-            memcpy(compact + BK_L, sbuf, BK_L);
-            CHECK_T(BK_FN(ecdsa_signature_parse_compact)(ctx, &sig2, compact) == 1, "der 127 parse", 0);
-            derlen = sizeof(der);
-            CHECK_T(BK_FN(ecdsa_signature_serialize_der)(ctx, der, &derlen, &sig2) == 1 && derlen == 129, "der seqlen 127", (int)derlen);
-            CHECK_T(der[0] == 0x30 && der[1] == 127, "der 127 short header", 0);
-            CHECK_T(BK_FN(ecdsa_signature_parse_der)(ctx, &sig_norm, der, derlen) == 1, "der 127 roundtrip", 0);
-
-            /* lenR = 64, lenS = 60 -> seqlen = 4 + 64 + 60 = 128 (long-form 0x81 0x80, total 131). */
-            memset(sbuf, 0, BK_L);
-            memset(sbuf + 4, 0x44, 60);
-            memcpy(compact + BK_L, sbuf, BK_L);
-            CHECK_T(BK_FN(ecdsa_signature_parse_compact)(ctx, &sig2, compact) == 1, "der 128 parse", 0);
-            derlen = sizeof(der);
-            CHECK_T(BK_FN(ecdsa_signature_serialize_der)(ctx, der, &derlen, &sig2) == 1 && derlen == 131, "der seqlen 128", (int)derlen);
-            CHECK_T(der[0] == 0x30 && der[1] == 0x81 && der[2] == 0x80, "der 128 long header", 0);
-            CHECK_T(BK_FN(ecdsa_signature_parse_der)(ctx, &sig_norm, der, derlen) == 1, "der 128 roundtrip", 0);
-        }
-#endif
 
         /* Comprehensive adversarial X.690 DER parser suite (matching upstream coverage). */
         {
@@ -2422,7 +2391,7 @@ static void test_schnorrsig_api(void) {
         CHECK_T(td_sign[1].msglen == 32, "td_sign[1] has 32-byte msg", 0);
     }
 
-    /* Official bip-bk-schnorr signing vectors from bk/vectors/test-vectors.csv:
+    /* bip-bk-schnorr signing vectors from bk/vectors/satp521d1-schnorr.csv:
      * byte-for-byte match for pubkey, sign32, sign_custom (including empty/1B/100B
      * messages and NULL aux_rand == all-zero aux_rand). */
     for (i = 0; i < TD_SIGN_COUNT; i++) {
@@ -2717,19 +2686,6 @@ static void test_schnorrsig_api(void) {
      * points; the satp521d1 field uses the generic multiplier.) */
 #if defined(BK_HAS_GLV)
     {
-#if BK_CURVE == 383
-        static const unsigned char crafted_uncomp[1 + 2 * BK_L] = {
-            0x04, 0x40, 0x74, 0x70, 0xfd, 0x9d, 0xe7, 0xe3, 0xd2, 0xfe, 0x6c, 0xdd,
-            0x2c, 0x1e, 0x40, 0x97, 0x27, 0x52, 0x0b, 0x91, 0x3a, 0x4b, 0x20, 0x64,
-            0x01, 0x91, 0xfc, 0x0d, 0x8a, 0x4a, 0x07, 0xae, 0x33, 0xbe, 0xe9, 0xfe,
-            0xcf, 0x13, 0xbd, 0x68, 0x2f, 0x14, 0x2d, 0xb7, 0x7f, 0xa2, 0x11, 0xa9,
-            0x53, 0x47, 0xa3, 0x73, 0x7e, 0xe1, 0x3d, 0x43, 0x4e, 0x1f, 0x57, 0xe5,
-            0xaf, 0x35, 0x53, 0x12, 0x51, 0x14, 0xbc, 0xa0, 0x0d, 0xc8, 0x6b, 0x98,
-            0xc0, 0xf0, 0x46, 0xb5, 0x1a, 0x3d, 0x46, 0x20, 0x83, 0x4e, 0x6e, 0x0c,
-            0x8a, 0x52, 0x2f, 0x5f, 0xe9, 0x86, 0xab, 0xf9, 0x45, 0x9e, 0xc1, 0x9c,
-            0xf1
-        };
-#else
         static const unsigned char crafted_uncomp[1 + 2 * BK_L] = {
             0x04, 0x20, 0xf4, 0xb5, 0xa9, 0xb2, 0x0f, 0xc4, 0xfd, 0xb0, 0xca, 0x17,
             0x87, 0xde, 0xbc, 0xad, 0x12, 0x2d, 0xd6, 0x91, 0x7c, 0xc7, 0xbf, 0xb8,
@@ -2743,7 +2699,6 @@ static void test_schnorrsig_api(void) {
             0x6f, 0x59, 0x43, 0xe2, 0xc6, 0xd9, 0x81, 0x05, 0x6c, 0x34, 0xf0, 0x39,
             0x25, 0x29, 0xce, 0x6d, 0x53, 0xfa, 0xda, 0xaa, 0xe1
         };
-#endif
         BK_PUBKEY cpk;
         secp256k1_ge cge;
         secp256k1_gej cgej, cdbl;
@@ -4057,414 +4012,6 @@ static void test_musig_api(void) {
 }
 #endif
 
-#ifdef ENABLE_MODULE_ELLSWIFT
-static int test_ellswift_xdh_raw_x(unsigned char *output, const unsigned char *x, const unsigned char *ell_a, const unsigned char *ell_b, void *data) {
-    (void)ell_a; (void)ell_b; (void)data;
-    memcpy(output, x, BK_L);
-    return 1;
-}
-
-static int test_ellswift_xdh_fail(unsigned char *output, const unsigned char *x, const unsigned char *ell_a, const unsigned char *ell_b, void *data) {
-    (void)output; (void)x; (void)ell_a; (void)ell_b; (void)data;
-    return 0;
-}
-
-static void test_ellswift_api(void) {
-    BK_CONTEXT *ctx = BK_FN(context_create)(BK_FLAGS_TYPE_CONTEXT);
-    BK_CONTEXT static_copy = *BK_FN(context_static);
-    int ecount = 0;
-    unsigned char sk_a[BK_L], sk_b[BK_L], zero[2 * BK_L], maxbuf[2 * BK_L], order[BK_L];
-    unsigned char rnd[32], aux[32], prefix64[64];
-    unsigned char ell_a[2 * BK_L], ell_b[2 * BK_L], ell_tmp[2 * BK_L];
-    unsigned char sec_a[32], sec_b[32], sec_ref[32];
-    BK_PUBKEY pk_a, pk_b, pk_dec, pk_invalid;
-    int i, j;
-
-    BK_FN(context_set_illegal_callback)(ctx, test_counting_cb, &ecount);
-    BK_FN(context_set_illegal_callback)(&static_copy, test_counting_cb, &ecount);
-
-    memset(zero, 0, sizeof(zero));
-    memset(maxbuf, 0xff, sizeof(maxbuf));
-    memset(&pk_invalid, 0, sizeof(pk_invalid));
-    {
-        secp256k1_scalar minus_one;
-        secp256k1_scalar_set_int(&minus_one, 1);
-        secp256k1_scalar_negate(&minus_one, &minus_one);
-        secp256k1_scalar_get_bytes(order, &minus_one);
-        for (i = BK_L - 1; i >= 0; i--) {
-            order[i]++;
-            if (order[i] != 0) break;
-        }
-    }
-
-    /* 1. Verify bk_ellswift_p_bytes equals (-1 mod p) + 1 and pin all 3 literal
-     *    domain-separation tags against accidental curve-tag drift (M-5/T-02). */
-    {
-        secp256k1_fe pm1;
-        unsigned char p_calc[BK_L];
-#if BK_CURVE == 383
-        static const char exp_enc_tag[] = "bk383_ellswift_encode";
-        static const char exp_cre_tag[] = "bk383_ellswift_create";
-        static const char exp_bip_tag[] = "bk383_bip324_ellswift_xonly_ecdh";
-#else
-        static const char exp_enc_tag[] = "bk511_ellswift_encode";
-        static const char exp_cre_tag[] = "bk511_ellswift_create";
-        static const char exp_bip_tag[] = "bk511_bip324_ellswift_xonly_ecdh";
-#endif
-        CHECK_T(sizeof(bk_ellswift_encode_tag) == sizeof(exp_enc_tag) &&
-                memcmp(bk_ellswift_encode_tag, exp_enc_tag, sizeof(exp_enc_tag)) == 0, "ellswift encode tag pinned", 0);
-        CHECK_T(sizeof(bk_ellswift_create_tag) == sizeof(exp_cre_tag) &&
-                memcmp(bk_ellswift_create_tag, exp_cre_tag, sizeof(exp_cre_tag)) == 0, "ellswift create tag pinned", 0);
-        CHECK_T(sizeof(bk_ellswift_bip324_tag) == sizeof(exp_bip_tag) &&
-                memcmp(bk_ellswift_bip324_tag, exp_bip_tag, sizeof(exp_bip_tag)) == 0, "ellswift bip324 tag pinned", 0);
-        secp256k1_fe_set_int(&pm1, 1);
-        secp256k1_fe_negate(&pm1, &pm1, 1);
-        secp256k1_fe_normalize_var(&pm1);
-        secp256k1_fe_get_bytes(p_calc, &pm1);
-        for (i = BK_L - 1; i >= 0; i--) {
-            p_calc[i]++;
-            if (p_calc[i] != 0) break;
-        }
-        CHECK_T(memcmp(p_calc, bk_ellswift_p_bytes, BK_L) == 0, "ellswift p_bytes exact", 0);
-    }
-
-    /* 2. Encode/decode and create/decode round-trips across 256 keys (testing both
-     *    y-parities and verifying counted top-bit uniformity on u and t halves, ESP-3). */
-    {
-        int u_hi_count = 0, t_hi_count = 0;
-        int y_even_seen = 0, y_odd_seen = 0;
-        for (i = 0; i < 256; i++) {
-            unsigned char sk[BK_L], r32[32], ser[BK_L];
-            size_t ser_len = sizeof(ser);
-            for (j = 0; j < BK_L; j++) {
-                sk[j] = (unsigned char)((i + 1) * 43 + j * 17 + 3);
-            }
-            sk[0] &= TV_SK_TOP_MASK;
-            for (j = 0; j < 32; j++) {
-                r32[j] = (unsigned char)((i + 1) * 29 + j * 11 + 5);
-            }
-            CHECK_T(BK_FN(ec_pubkey_create)(ctx, &pk_a, sk) == 1, "ell pk create", i);
-            CHECK_T(BK_FN(ec_pubkey_serialize)(ctx, ser, &ser_len, &pk_a, BK_EC_COMPRESSED) == 1, "ell pk ser", i);
-            if (ser[0] & 0x80) y_odd_seen = 1; else y_even_seen = 1;
-
-            CHECK_T(BK_FN(ellswift_encode)(ctx, ell_a, &pk_a, r32) == 1, "ell encode", i);
-            if (ell_a[0] & 0x80) u_hi_count++;
-            if (ell_a[BK_L] & 0x80) t_hi_count++;
-            CHECK_T(BK_FN(ellswift_decode)(ctx, &pk_dec, ell_a) == 1, "ell decode", i);
-            CHECK_T(BK_FN(ec_pubkey_cmp)(ctx, &pk_dec, &pk_a) == 0, "ell encode roundtrip", i);
-
-            if (i < 64) {
-                /* Verify t + p lift invariance across 64 keys: flipping t by +-p
-                 * decodes to the exact same point (including y-parity). */
-                secp256k1_fe t_fe;
-                memcpy(ell_tmp, ell_a, 2 * BK_L);
-                secp256k1_fe_set_bytes_mod(&t_fe, ell_a + BK_L);
-                secp256k1_fe_normalize_var(&t_fe);
-                secp256k1_fe_get_bytes(ell_tmp + BK_L, &t_fe);
-                CHECK_T(BK_FN(ellswift_decode)(ctx, &pk_dec, ell_tmp) == 1, "ell decode unlifted", i);
-                CHECK_T(BK_FN(ec_pubkey_cmp)(ctx, &pk_dec, &pk_a) == 0, "ell unlifted eq", i);
-                bk_ellswift_add_p_bytes(ell_tmp + BK_L);
-                CHECK_T(BK_FN(ellswift_decode)(ctx, &pk_dec, ell_tmp) == 1, "ell decode lifted", i);
-                CHECK_T(BK_FN(ec_pubkey_cmp)(ctx, &pk_dec, &pk_a) == 0, "ell lifted eq", i);
-
-                /* ellswift_create with auxrnd32 = NULL and non-NULL. */
-                CHECK_T(BK_FN(ellswift_create)(ctx, ell_b, sk, (i & 1) ? r32 : NULL) == 1, "ell create", i);
-                CHECK_T(BK_FN(ellswift_decode)(ctx, &pk_dec, ell_b) == 1, "ell create decode", i);
-                CHECK_T(BK_FN(ec_pubkey_cmp)(ctx, &pk_dec, &pk_a) == 0, "ell create roundtrip", i);
-            }
-        }
-        CHECK_T(y_even_seen && y_odd_seen, "ell saw both y parities", 0);
-        /* For 256 unbiased Bernoulli(0.5) samples, [88, 168] is +/-5 sigma (~5e-7 false-fail). */
-        CHECK_T(u_hi_count >= 88 && u_hi_count <= 168, "ell u top bit unbiased", u_hi_count);
-        CHECK_T(t_hi_count >= 88 && t_hi_count <= 168, "ell t top bit unbiased", t_hi_count);
-    }
-
-    /* 3. Special-case decoder inputs: u=0, t=0, u=p, t=p, all-ff, and u^3+B+t^2=0. */
-    {
-        unsigned char cases[5][2 * BK_L];
-        secp256k1_ge pge;
-        int k;
-        memset(cases, 0, sizeof(cases));
-        /* case 0: u=0, t=0 */
-        /* case 1: u=0, t=1 */
-        cases[1][2 * BK_L - 1] = 1;
-        /* case 2: u=1, t=0 */
-        cases[2][BK_L - 1] = 1;
-        /* case 3: u=p, t=p */
-        memcpy(cases[3], bk_ellswift_p_bytes, BK_L);
-        memcpy(cases[3] + BK_L, bk_ellswift_p_bytes, BK_L);
-        /* case 4: all 0xff */
-        memset(cases[4], 0xff, 2 * BK_L);
-        for (k = 0; k < 5; k++) {
-            CHECK_T(BK_FN(ellswift_decode)(ctx, &pk_dec, cases[k]) == 1, "ell special decode", k);
-            CHECK_T(secp256k1_pubkey_load(ctx, &pge, &pk_dec) == 1, "ell special load", k);
-            CHECK_T(secp256k1_ge_is_valid_var(&pge) == 1, "ell special on curve", k);
-        }
-        /* Explicit remapping equivalence checks:
-         * decode(0, t) == decode(1, t) and decode(u, 0) == decode(u, 1)
-         * (with y-parity determined by (t mod p) & 1: note t=0 is even and t=1 is odd,
-         * so decode(u, 0) and decode(u, 1) have identical X and opposite Y). */
-        for (k = 0; k < 4; k++) {
-            unsigned char e0[2 * BK_L], e1[2 * BK_L];
-            unsigned char s0[BK_L], s1[BK_L];
-            size_t l0 = sizeof(s0), l1 = sizeof(s1);
-            BK_PUBKEY p0, p1;
-
-            memset(e0, 0, sizeof(e0));
-            memset(e1, 0, sizeof(e1));
-            e1[BK_L - 1] = 1; /* u = 1 vs u = 0 */
-            e0[2 * BK_L - 1] = (unsigned char)(k + 2);
-            e1[2 * BK_L - 1] = (unsigned char)(k + 2);
-            if (k & 1) {
-                bk_ellswift_add_p_bytes(e0 + BK_L);
-                bk_ellswift_add_p_bytes(e1 + BK_L);
-            }
-            CHECK_T(BK_FN(ellswift_decode)(ctx, &p0, e0) == 1, "ell eq u0", k);
-            CHECK_T(BK_FN(ellswift_decode)(ctx, &p1, e1) == 1, "ell eq u1", k);
-            CHECK_T(BK_FN(ec_pubkey_cmp)(ctx, &p0, &p1) == 0, "ell decode(0,t)==decode(1,t)", k);
-
-            memset(e0, 0, sizeof(e0));
-            memset(e1, 0, sizeof(e1));
-            e0[BK_L - 1] = (unsigned char)(k + 2);
-            e1[BK_L - 1] = (unsigned char)(k + 2);
-            if (k & 1) {
-                bk_ellswift_add_p_bytes(e0);
-                bk_ellswift_add_p_bytes(e1);
-            }
-            e1[2 * BK_L - 1] = 1; /* t = 1 vs t = 0 */
-            CHECK_T(BK_FN(ellswift_decode)(ctx, &p0, e0) == 1, "ell eq t0", k);
-            CHECK_T(BK_FN(ellswift_decode)(ctx, &p1, e1) == 1, "ell eq t1", k);
-            CHECK_T(BK_FN(ec_pubkey_serialize)(ctx, s0, &l0, &p0, BK_EC_COMPRESSED) == 1, "ell eq t0 ser", k);
-            CHECK_T(BK_FN(ec_pubkey_serialize)(ctx, s1, &l1, &p1, BK_EC_COMPRESSED) == 1, "ell eq t1 ser", k);
-            CHECK_T((s0[0] & 0x80) == 0 && (s1[0] & 0x80) == 0x80, "ell t=0 even, t=1 odd", k);
-            s0[0] &= 0x7f;
-            s1[0] &= 0x7f;
-            CHECK_T(memcmp(s0, s1, BK_L) == 0, "ell decode(u,0).x==decode(u,1).x", k);
-        }
-        /* Independent Python-generated decode KATs from bk/tools/gen_moduledata.py
-         * (all 3 candidate branches, degenerate u^3+t^2+B=0 with lifted u/t, and 0/0). */
-        {
-            for (k = 0; k < 5; k++) {
-                unsigned char ser[BK_L];
-                size_t ser_len = sizeof(ser);
-                CHECK_T(BK_FN(ellswift_decode)(ctx, &pk_dec, td_ell_in[k]) == 1, "ell kat decode", k);
-                CHECK_T(BK_FN(ec_pubkey_serialize)(ctx, ser, &ser_len, &pk_dec, BK_EC_COMPRESSED) == 1, "ell kat ser", k);
-                CHECK_T(memcmp(ser, td_ell_dec[k], BK_L) == 0, "ell kat exact match", k);
-            }
-        }
-        /* Find small u >= 1 with -(u^3 + B) square so u^3 + B + t^2 == 0 triggers t -> 2t. */
-        {
-            int found = 0;
-            for (k = 1; k < 100 && !found; k++) {
-                secp256k1_fe u_fe, g_fe, t_fe;
-                secp256k1_fe_set_int_unchecked(&u_fe, k);
-                secp256k1_fe_sqr(&g_fe, &u_fe);
-                secp256k1_fe_mul(&g_fe, &g_fe, &u_fe);
-                secp256k1_fe_add_int(&g_fe, SECP256K1_B);
-                secp256k1_fe_negate(&g_fe, &g_fe, 2);
-                if (secp256k1_fe_sqrt(&t_fe, &g_fe)) {
-                    unsigned char deg_ell[2 * BK_L];
-                    secp256k1_fe_normalize_var(&u_fe);
-                    secp256k1_fe_normalize_var(&t_fe);
-                    secp256k1_fe_get_bytes(deg_ell, &u_fe);
-                    secp256k1_fe_get_bytes(deg_ell + BK_L, &t_fe);
-                    CHECK_T(BK_FN(ellswift_decode)(ctx, &pk_dec, deg_ell) == 1, "ell deg decode", k);
-                    CHECK_T(secp256k1_pubkey_load(ctx, &pge, &pk_dec) == 1, "ell deg load", k);
-                    CHECK_T(secp256k1_ge_is_valid_var(&pge) == 1, "ell deg on curve", k);
-                    found = 1;
-                }
-            }
-            CHECK_T(found == 1, "ell found degenerate u^3+B+t^2=0 case", 0);
-        }
-    }
-
-    /* 4. Exercise all 8 branches c = 0..7 of bk_ellswift_xswiftec_inv_var:
-     *    every successful t must round-trip to x and be distinct across c. */
-    {
-        int branch_hits[8] = { 0, 0, 0, 0, 0, 0, 0, 0 };
-        secp256k1_fe x = secp256k1_ge_const_g.x;
-        for (i = 1; i <= 40; i++) {
-            secp256k1_fe u, ts[8];
-            int ok[8], c, c2;
-            secp256k1_fe_set_int_unchecked(&u, i * 7 + 3);
-            for (c = 0; c < 8; c++) {
-                ok[c] = bk_ellswift_xswiftec_inv_var(&ts[c], &x, &u, c);
-                if (ok[c]) {
-                    secp256k1_fe x_dec;
-                    branch_hits[c]++;
-                    bk_ellswift_xswiftec_var(&x_dec, &u, &ts[c]);
-                    CHECK_T(secp256k1_fe_equal(&x_dec, &x) == 1, "ell inv branch roundtrip", c);
-                    for (c2 = 0; c2 < c; c2++) {
-                        if (ok[c2]) {
-                            CHECK_T(secp256k1_fe_equal(&ts[c], &ts[c2]) == 0, "ell inv distinct t", c);
-                        }
-                    }
-                }
-            }
-        }
-        for (i = 0; i < 8; i++) {
-            CHECK_T(branch_hits[i] > 0, "ell hit all 8 branches", i);
-        }
-    }
-
-    /* 5. ellswift_xdh: commutativity, exact BIP324/prefix hash cross-check,
-     *    static context, custom hashfp, custom SHA-256 callback, and failures. */
-    for (i = 0; i < BK_L; i++) {
-        sk_a[i] = (unsigned char)(i * 19 + 5);
-        sk_b[i] = (unsigned char)(i * 23 + 9);
-    }
-    sk_a[0] &= TV_SK_TOP_MASK;
-    sk_b[0] &= TV_SK_TOP_MASK;
-    for (i = 0; i < 32; i++) {
-        rnd[i] = (unsigned char)(i * 13 + 7);
-        aux[i] = (unsigned char)(i * 31 + 11);
-    }
-    for (i = 0; i < 64; i++) {
-        prefix64[i] = (unsigned char)(i * 7 + 3);
-    }
-
-    CHECK_T(BK_FN(ellswift_create)(ctx, ell_a, sk_a, aux) == 1, "xdh create a", 0);
-    CHECK_T(BK_FN(ellswift_create)(ctx, ell_b, sk_b, rnd) == 1, "xdh create b", 0);
-
-    /* BIP324 hash function: party 0 == party 1 and matches independent TaggedSHA256. */
-    CHECK_T(BK_FN(ellswift_xdh)(ctx, sec_a, ell_a, ell_b, sk_a, 0, BK_FN(ellswift_xdh_hash_function_bip324), NULL) == 1, "xdh bip324 a", 0);
-    CHECK_T(BK_FN(ellswift_xdh)(ctx, sec_b, ell_a, ell_b, sk_b, 1, BK_FN(ellswift_xdh_hash_function_bip324), NULL) == 1, "xdh bip324 b", 0);
-    CHECK_T(memcmp(sec_a, sec_b, 32) == 0, "xdh bip324 commutative", 0);
-    /* Static context works for ellswift_xdh. */
-    CHECK_T(BK_FN(ellswift_xdh)(BK_FN(context_static), sec_ref, ell_a, ell_b, sk_a, 0, BK_FN(ellswift_xdh_hash_function_bip324), NULL) == 1, "xdh static ctx", 0);
-    CHECK_T(memcmp(sec_a, sec_ref, 32) == 0, "xdh static eq", 0);
-    /* Swapping ell_a and ell_b changes secret. */
-    CHECK_T(BK_FN(ellswift_xdh)(ctx, sec_ref, ell_b, ell_a, sk_a, 1, BK_FN(ellswift_xdh_hash_function_bip324), NULL) == 1, "xdh swap", 0);
-    CHECK_T(memcmp(sec_a, sec_ref, 32) != 0, "xdh party order matters", 0);
-
-    /* Cross-check raw shared x-coordinate against ec_pubkey_tweak_mul and tagged_sha256. */
-    {
-        unsigned char raw_x_a[BK_L], raw_x_b[BK_L], pk_ser[BK_L];
-        unsigned char hash_in[5 * BK_L], sec_bip324_ref[32];
-        size_t ser_len = sizeof(pk_ser);
-        secp256k1_sha256 sha;
-
-        CHECK_T(BK_FN(ellswift_xdh)(ctx, raw_x_a, ell_a, ell_b, sk_a, 0, test_ellswift_xdh_raw_x, NULL) == 1, "xdh raw a", 0);
-        CHECK_T(BK_FN(ellswift_xdh)(ctx, raw_x_b, ell_a, ell_b, sk_b, 1, test_ellswift_xdh_raw_x, NULL) == 1, "xdh raw b", 0);
-        CHECK_T(memcmp(raw_x_a, raw_x_b, BK_L) == 0, "xdh raw eq", 0);
-
-        CHECK_T(BK_FN(ellswift_decode)(ctx, &pk_b, ell_b) == 1, "xdh dec b", 0);
-        CHECK_T(BK_FN(ec_pubkey_tweak_mul)(ctx, &pk_b, sk_a) == 1, "xdh ref mul", 0);
-        CHECK_T(BK_FN(ec_pubkey_serialize)(ctx, pk_ser, &ser_len, &pk_b, BK_EC_COMPRESSED) == 1, "xdh ref ser", 0);
-        pk_ser[0] &= 0x7f; /* strip y-parity bit to get x-coordinate */
-        CHECK_T(memcmp(raw_x_a, pk_ser, BK_L) == 0, "xdh raw x matches pubkey_tweak_mul", 0);
-
-        memcpy(hash_in, ell_a, 2 * BK_L);
-        memcpy(hash_in + 2 * BK_L, ell_b, 2 * BK_L);
-        memcpy(hash_in + 4 * BK_L, raw_x_a, BK_L);
-        CHECK_T(BK_FN(tagged_sha256)(ctx, sec_bip324_ref, bk_ellswift_bip324_tag, sizeof(bk_ellswift_bip324_tag) - 1, hash_in, sizeof(hash_in)) == 1, "xdh ref bip324 hash", 0);
-        CHECK_T(memcmp(sec_a, sec_bip324_ref, 32) == 0, "xdh bip324 exact match", 0);
-
-        /* Prefix hash function cross-check. */
-        CHECK_T(BK_FN(ellswift_xdh)(ctx, sec_a, ell_a, ell_b, sk_a, 0, BK_FN(ellswift_xdh_hash_function_prefix), prefix64) == 1, "xdh prefix a", 0);
-        CHECK_T(BK_FN(ellswift_xdh)(ctx, sec_b, ell_a, ell_b, sk_b, 1, BK_FN(ellswift_xdh_hash_function_prefix), prefix64) == 1, "xdh prefix b", 0);
-        CHECK_T(memcmp(sec_a, sec_b, 32) == 0, "xdh prefix commutative", 0);
-        secp256k1_sha256_initialize(&sha);
-        secp256k1_sha256_write(secp256k1_get_hash_context(ctx), &sha, prefix64, 64);
-        secp256k1_sha256_write(secp256k1_get_hash_context(ctx), &sha, hash_in, sizeof(hash_in));
-        secp256k1_sha256_finalize(secp256k1_get_hash_context(ctx), &sha, sec_ref);
-        CHECK_T(memcmp(sec_a, sec_ref, 32) == 0, "xdh prefix exact match", 0);
-
-        /* Direct function pointer calls (without ctx) + independent Python XDH KATs (I-1). */
-        CHECK_T(BK_FN(ellswift_xdh_hash_function_bip324)(sec_b, raw_x_a, ell_a, ell_b, NULL) == 1 && memcmp(sec_b, sec_bip324_ref, 32) == 0, "xdh direct bip324", 0);
-        CHECK_T(BK_FN(ellswift_xdh_hash_function_prefix)(sec_b, raw_x_a, ell_a, ell_b, prefix64) == 1 && memcmp(sec_b, sec_ref, 32) == 0, "xdh direct prefix", 0);
-        CHECK_T(BK_FN(ellswift_xdh_hash_function_prefix)(sec_b, raw_x_a, ell_a, ell_b, NULL) == 0, "xdh prefix null data fails", 0);
-        {
-            unsigned char kat_raw_x[BK_L], kat_sec[32];
-            CHECK_T(BK_FN(ellswift_xdh)(ctx, kat_raw_x, td_ell_xdh_ell_a, td_ell_xdh_ell_b, td_ell_xdh_sk_a, 0, test_ellswift_xdh_raw_x, NULL) == 1, "xdh kat raw_x", 0);
-            CHECK_T(memcmp(kat_raw_x, td_ell_xdh_raw_x, BK_L) == 0, "xdh kat raw_x exact", 0);
-            CHECK_T(BK_FN(ellswift_xdh)(ctx, kat_sec, td_ell_xdh_ell_a, td_ell_xdh_ell_b, td_ell_xdh_sk_a, 0, BK_FN(ellswift_xdh_hash_function_bip324), NULL) == 1, "xdh kat bip324", 0);
-            CHECK_T(memcmp(kat_sec, td_ell_xdh_bip324, 32) == 0, "xdh kat bip324 exact", 0);
-            CHECK_T(BK_FN(ellswift_xdh)(ctx, kat_sec, td_ell_xdh_ell_a, td_ell_xdh_ell_b, td_ell_xdh_sk_a, 0, BK_FN(ellswift_xdh_hash_function_prefix), (void *)td_ell_xdh_prefix64) == 1, "xdh kat prefix", 0);
-            CHECK_T(memcmp(kat_sec, td_ell_xdh_prefix, 32) == 0, "xdh kat prefix exact", 0);
-        }
-
-        /* Custom SHA-256 compression callback is honored across encode, create, xdh. */
-        {
-            BK_CONTEXT *ctx_sha = BK_FN(context_create)(BK_FLAGS_TYPE_CONTEXT);
-            unsigned char ell_sha[2 * BK_L], ell_ref[2 * BK_L], sec_sha[32];
-            CHECK_T(BK_FN(ec_pubkey_create)(ctx, &pk_a, sk_a) == 1, "ell sha pk setup", 0);
-            CHECK_T(BK_FN(ellswift_encode)(ctx, ell_ref, &pk_a, rnd) == 1, "ell sha enc ref", 0);
-            BK_FN(context_set_sha256_compression)(ctx_sha, test_sha256_counting_compression);
-            test_sha256_count = 0;
-            CHECK_T(BK_FN(ellswift_encode)(ctx_sha, ell_sha, &pk_a, rnd) == 1 && test_sha256_count > 0, "ell sha encode", 0);
-            CHECK_T(memcmp(ell_sha, ell_ref, 2 * BK_L) == 0, "ell sha encode exact", 0);
-            test_sha256_count = 0;
-            CHECK_T(BK_FN(ellswift_create)(ctx_sha, ell_sha, sk_a, aux) == 1 && test_sha256_count > 0, "ell sha create", 0);
-            CHECK_T(memcmp(ell_sha, ell_a, 2 * BK_L) == 0, "ell sha create exact", 0);
-            test_sha256_count = 0;
-            CHECK_T(BK_FN(ellswift_xdh)(ctx_sha, sec_sha, ell_a, ell_b, sk_a, 0, BK_FN(ellswift_xdh_hash_function_bip324), NULL) == 1 && test_sha256_count > 0, "ell sha xdh bip324", 0);
-            CHECK_T(memcmp(sec_sha, sec_bip324_ref, 32) == 0, "ell sha xdh bip324 exact", 0);
-            test_sha256_count = 0;
-            CHECK_T(BK_FN(ellswift_xdh)(ctx_sha, sec_sha, ell_a, ell_b, sk_a, 0, BK_FN(ellswift_xdh_hash_function_prefix), prefix64) == 1 && test_sha256_count > 0, "ell sha xdh prefix", 0);
-            CHECK_T(memcmp(sec_sha, sec_ref, 32) == 0, "ell sha xdh prefix exact", 0);
-            BK_FN(context_destroy)(ctx_sha);
-        }
-    }
-
-    /* Failure cases without illegal_callback. */
-    ecount = 0;
-    memset(ell_tmp, 0xaa, sizeof(ell_tmp));
-    CHECK_T(BK_FN(ellswift_create)(ctx, ell_tmp, zero, NULL) == 0 && ecount == 0, "ell create sk=0 fails", 0);
-    CHECK_T(memcmp(ell_tmp, zero, sizeof(ell_tmp)) == 0, "ell create sk=0 clears", 0);
-    memset(ell_tmp, 0xaa, sizeof(ell_tmp));
-    CHECK_T(BK_FN(ellswift_create)(ctx, ell_tmp, order, aux) == 0 && ecount == 0, "ell create sk=n fails", 0);
-    CHECK_T(memcmp(ell_tmp, zero, sizeof(ell_tmp)) == 0, "ell create sk=n clears", 0);
-    CHECK_T(BK_FN(ellswift_xdh)(ctx, sec_a, ell_a, ell_b, zero, 0, BK_FN(ellswift_xdh_hash_function_bip324), NULL) == 0 && ecount == 0, "xdh sk=0 fails", 0);
-    CHECK_T(BK_FN(ellswift_xdh)(ctx, sec_a, ell_a, ell_b, order, 0, BK_FN(ellswift_xdh_hash_function_bip324), NULL) == 0 && ecount == 0, "xdh sk=n fails", 0);
-    CHECK_T(BK_FN(ellswift_xdh)(ctx, sec_a, ell_a, ell_b, sk_a, 0, test_ellswift_xdh_fail, NULL) == 0 && ecount == 0, "xdh fail hashfp", 0);
-    CHECK_T(BK_FN(ellswift_xdh)(ctx, sec_a, ell_a, ell_b, sk_a, 0, BK_FN(ellswift_xdh_hash_function_prefix), NULL) == 0 && ecount == 0, "xdh prefix null data", 0);
-
-    /* Exhaustive ARG_CHECK illegal-callback tests. */
-    ecount = 0;
-    CHECK_T(BK_FN(ec_pubkey_create)(ctx, &pk_a, sk_a) == 1, "ell arg pk setup", 0);
-    CHECK_T(BK_FN(ellswift_encode)(ctx, NULL, &pk_a, rnd) == 0 && ecount == 1, "arg enc null ell", 0);
-    CHECK_T(BK_FN(ellswift_encode)(ctx, ell_tmp, NULL, rnd) == 0 && ecount == 2, "arg enc null pk", 0);
-    CHECK_T(BK_FN(ellswift_encode)(ctx, ell_tmp, &pk_a, NULL) == 0 && ecount == 3, "arg enc null rnd", 0);
-    memset(ell_tmp, 0xaa, sizeof(ell_tmp));
-    CHECK_T(BK_FN(ellswift_encode)(ctx, ell_tmp, &pk_invalid, rnd) == 0 && ecount == 4, "arg enc inv pk", 0);
-    CHECK_T(memcmp(ell_tmp, zero, sizeof(ell_tmp)) == 0, "arg enc inv pk clears ell", 0);
-
-    CHECK_T(BK_FN(ellswift_decode)(ctx, NULL, ell_a) == 0 && ecount == 5, "arg dec null pk", 0);
-    CHECK_T(BK_FN(ellswift_decode)(ctx, &pk_dec, NULL) == 0 && ecount == 6, "arg dec null ell", 0);
-
-    CHECK_T(BK_FN(ellswift_create)(&static_copy, ell_tmp, sk_a, NULL) == 0 && ecount == 7, "arg create static", 0);
-    CHECK_T(BK_FN(ellswift_create)(ctx, NULL, sk_a, NULL) == 0 && ecount == 8, "arg create null ell", 0);
-    CHECK_T(BK_FN(ellswift_create)(ctx, ell_tmp, NULL, NULL) == 0 && ecount == 9, "arg create null sk", 0);
-
-    CHECK_T(BK_FN(ellswift_xdh)(ctx, NULL, ell_a, ell_b, sk_a, 0, BK_FN(ellswift_xdh_hash_function_bip324), NULL) == 0 && ecount == 10, "arg xdh null out", 0);
-    CHECK_T(BK_FN(ellswift_xdh)(ctx, sec_a, NULL, ell_b, sk_a, 0, BK_FN(ellswift_xdh_hash_function_bip324), NULL) == 0 && ecount == 11, "arg xdh null ell_a", 0);
-    CHECK_T(BK_FN(ellswift_xdh)(ctx, sec_a, ell_a, NULL, sk_a, 0, BK_FN(ellswift_xdh_hash_function_bip324), NULL) == 0 && ecount == 12, "arg xdh null ell_b", 0);
-    CHECK_T(BK_FN(ellswift_xdh)(ctx, sec_a, ell_a, ell_b, NULL, 0, BK_FN(ellswift_xdh_hash_function_bip324), NULL) == 0 && ecount == 13, "arg xdh null sk", 0);
-    CHECK_T(BK_FN(ellswift_xdh)(ctx, sec_a, ell_a, ell_b, sk_a, 0, NULL, NULL) == 0 && ecount == 14, "arg xdh null hashfp", 0);
-
-    /* Seeded randomized ElligatorSwift create / encode / decode / xdh rounds. */
-    for (i = 0; i < test_count; i++) {
-        unsigned char rska[BK_L], rskb[BK_L], raux[32], rell_a[2 * BK_L], rell_b[2 * BK_L], rell_enc[2 * BK_L];
-        unsigned char rsec_a[32], rsec_b[32];
-        BK_PUBKEY rpka, rdec1, rdec2;
-        test_rand_seckey(rska);
-        test_rand_seckey(rskb);
-        bk_testrand_bytes_test(raux, 32);
-        CHECK_T(BK_FN(ec_pubkey_create)(ctx, &rpka, rska) == 1, "rand ell pka", i);
-        CHECK_T(BK_FN(ellswift_create)(ctx, rell_a, rska, (i & 1) ? raux : NULL) == 1, "rand ell create a", i);
-        CHECK_T(BK_FN(ellswift_create)(ctx, rell_b, rskb, raux) == 1, "rand ell create b", i);
-        CHECK_T(BK_FN(ellswift_decode)(ctx, &rdec1, rell_a) == 1 && BK_FN(ec_pubkey_cmp)(ctx, &rdec1, &rpka) == 0, "rand ell dec a", i);
-        CHECK_T(BK_FN(ellswift_encode)(ctx, rell_enc, &rpka, raux) == 1, "rand ell enc a", i);
-        CHECK_T(BK_FN(ellswift_decode)(ctx, &rdec2, rell_enc) == 1 && BK_FN(ec_pubkey_cmp)(ctx, &rdec2, &rpka) == 0, "rand ell enc dec", i);
-        CHECK_T(BK_FN(ellswift_xdh)(ctx, rsec_a, rell_a, rell_b, rska, 0, BK_FN(ellswift_xdh_hash_function_bip324), NULL) == 1, "rand ell xdh a", i);
-        CHECK_T(BK_FN(ellswift_xdh)(ctx, rsec_b, rell_a, rell_b, rskb, 1, BK_FN(ellswift_xdh_hash_function_bip324), NULL) == 1, "rand ell xdh b", i);
-        CHECK_T(memcmp(rsec_a, rsec_b, 32) == 0, "rand ell xdh eq", i);
-    }
-
-    BK_FN(context_destroy)(ctx);
-}
-#endif
 
 #ifdef ENABLE_MODULE_SILENTPAYMENTS
 struct test_sp_label_entry {
@@ -5756,9 +5303,6 @@ int main(int argc, char **argv) {
 #endif
 #ifdef ENABLE_MODULE_MUSIG
     test_musig_api();
-#endif
-#ifdef ENABLE_MODULE_ELLSWIFT
-    test_ellswift_api();
 #endif
 #ifdef ENABLE_MODULE_SILENTPAYMENTS
     test_silentpayments_api();

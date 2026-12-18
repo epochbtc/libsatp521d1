@@ -4,11 +4,12 @@
  * file COPYING or https://www.opensource.org/licenses/mit-license.php.*
  ***********************************************************************/
 
-/* The public API for one curve. Include after defining BK_CURVE (383, 511 or
- * 521); bk383.c, bk511.c, satp521d1.c, test_verify.c, and ctime_tests.c include
- * it. Every internal function is static, and precomputed table objects use
- * curve-prefixed symbols with hidden visibility (SECP256K1_LOCAL_VAR) so bk383,
- * bk511, satp521d1 and upstream libsecp256k1 can be linked together. */
+/* The public API of the curve. Include after defining BK_CURVE (521);
+ * satp521d1.c, test_verify.c, and ctime_tests.c include it. Every internal
+ * function is static, and precomputed table objects use curve-prefixed
+ * symbols with hidden visibility (SECP256K1_LOCAL_VAR) so satp521d1 and
+ * upstream libsecp256k1 can be linked together. (libbkcurves, which this is
+ * derived from, also built its bk383 and bk511 curves from this file.) */
 
 #ifndef BK_IMPL_H
 #define BK_IMPL_H
@@ -19,55 +20,7 @@
 
 #define SECP256K1_BUILD
 
-#if BK_CURVE == 383
-#define BK383_BUILD
-#include "../include/bk383.h"
-#include "../include/bk383_preallocated.h"
-#ifdef BK383_NO_BUILD
-# error "bk383.h processed without BK383_BUILD defined while building bk383.c"
-#endif
-#define BK_FN(x) bk383_##x
-#define BK_CONTEXT_STRUCT bk383_context_struct
-#define BK_CONTEXT bk383_context
-#define BK_PUBKEY bk383_pubkey
-#define BK_ECDSA_SIGNATURE bk383_ecdsa_signature
-#define BK_NONCE_FUNCTION bk383_nonce_function
-#define BK_SHA256_COMPRESSION_FUNCTION bk383_sha256_compression_function
-#define BK_FLAGS_TYPE_MASK BK383_FLAGS_TYPE_MASK
-#define BK_FLAGS_TYPE_CONTEXT BK383_FLAGS_TYPE_CONTEXT
-#define BK_FLAGS_TYPE_COMPRESSION BK383_FLAGS_TYPE_COMPRESSION
-#define BK_FLAGS_BIT_CONTEXT_VERIFY BK383_FLAGS_BIT_CONTEXT_VERIFY
-#define BK_FLAGS_BIT_CONTEXT_SIGN BK383_FLAGS_BIT_CONTEXT_SIGN
-#define BK_FLAGS_BIT_CONTEXT_DECLASSIFY BK383_FLAGS_BIT_CONTEXT_DECLASSIFY
-#define BK_FLAGS_BIT_COMPRESSION BK383_FLAGS_BIT_COMPRESSION
-#define BK_EC_COMPRESSED BK383_EC_COMPRESSED
-#define BK_EC_UNCOMPRESSED BK383_EC_UNCOMPRESSED
-#define BK_NAME "BK383"
-#elif BK_CURVE == 511
-#define BK511_BUILD
-#include "../include/bk511.h"
-#include "../include/bk511_preallocated.h"
-#ifdef BK511_NO_BUILD
-# error "bk511.h processed without BK511_BUILD defined while building bk511.c"
-#endif
-#define BK_FN(x) bk511_##x
-#define BK_CONTEXT_STRUCT bk511_context_struct
-#define BK_CONTEXT bk511_context
-#define BK_PUBKEY bk511_pubkey
-#define BK_ECDSA_SIGNATURE bk511_ecdsa_signature
-#define BK_NONCE_FUNCTION bk511_nonce_function
-#define BK_SHA256_COMPRESSION_FUNCTION bk511_sha256_compression_function
-#define BK_FLAGS_TYPE_MASK BK511_FLAGS_TYPE_MASK
-#define BK_FLAGS_TYPE_CONTEXT BK511_FLAGS_TYPE_CONTEXT
-#define BK_FLAGS_TYPE_COMPRESSION BK511_FLAGS_TYPE_COMPRESSION
-#define BK_FLAGS_BIT_CONTEXT_VERIFY BK511_FLAGS_BIT_CONTEXT_VERIFY
-#define BK_FLAGS_BIT_CONTEXT_SIGN BK511_FLAGS_BIT_CONTEXT_SIGN
-#define BK_FLAGS_BIT_CONTEXT_DECLASSIFY BK511_FLAGS_BIT_CONTEXT_DECLASSIFY
-#define BK_FLAGS_BIT_COMPRESSION BK511_FLAGS_BIT_COMPRESSION
-#define BK_EC_COMPRESSED BK511_EC_COMPRESSED
-#define BK_EC_UNCOMPRESSED BK511_EC_UNCOMPRESSED
-#define BK_NAME "BK511"
-#elif BK_CURVE == 521
+#if BK_CURVE == 521
 #define SATP521D1_BUILD
 #include "../include/satp521d1.h"
 #include "../include/satp521d1_preallocated.h"
@@ -92,7 +45,7 @@
 #define BK_EC_UNCOMPRESSED SATP521D1_EC_UNCOMPRESSED
 #define BK_NAME "SATP521D1"
 #else
-#error "bk_impl.h needs BK_CURVE 383, 511 or 521"
+#error "bk_impl.h needs BK_CURVE 521"
 #endif
 
 #include <string.h>
@@ -1198,12 +1151,6 @@ static void bk_hash_wide(
 # include "modules/musig/main_impl.h"
 #endif
 
-#ifdef ENABLE_MODULE_ELLSWIFT
-# if !defined(BK_HAS_GLV)
-#  error "The ellswift module needs a = 0 (it is not built for satp521d1)"
-# endif
-# include "modules/ellswift/main_impl.h"
-#endif
 
 #ifdef ENABLE_MODULE_SILENTPAYMENTS
 # ifndef ENABLE_MODULE_EXTRAKEYS

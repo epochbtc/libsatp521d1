@@ -16,23 +16,13 @@
 #include "ecmult.h"
 #include "ecmult_compute_table_impl.h"
 
-#if BK_CURVE == 383
-#  define BK_CURVE_STR "bk383"
-#  define BK_PRE_G_NAME "bk383_pre_g"
-#  define BK_PRE_G_SPLIT_NAME "bk383_pre_g_split"
-#  define BK_OUTFILE "src/precomputed_ecmult_bk383.c"
-#elif BK_CURVE == 511
-#  define BK_CURVE_STR "bk511"
-#  define BK_PRE_G_NAME "bk511_pre_g"
-#  define BK_PRE_G_SPLIT_NAME "bk511_pre_g_split"
-#  define BK_OUTFILE "src/precomputed_ecmult_bk511.c"
-#elif BK_CURVE == 521
+#if BK_CURVE == 521
 #  define BK_CURVE_STR "satp521d1"
 #  define BK_PRE_G_NAME "satp521d1_pre_g"
 #  define BK_PRE_G_SPLIT_NAME "satp521d1_pre_g_split"
 #  define BK_OUTFILE "src/precomputed_ecmult_satp521d1.c"
 #else
-#  error "precompute_ecmult.c needs BK_CURVE 383, 511 or 521"
+#  error "precompute_ecmult.c needs BK_CURVE 521"
 #endif
 
 static void print_fe_storage(FILE *fp, const secp256k1_fe_storage *f) {
