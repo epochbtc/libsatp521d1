@@ -218,7 +218,7 @@ static int secp256k1_fe_impl_cmp_var(const secp256k1_fe *a, const secp256k1_fe *
     return 0;
 }
 
-/* Saturated words <-> radix limbs (explicitly unrolled for 9x57 and 7x55). */
+/* Saturated 64-bit words <-> radix-2^R limbs. */
 SECP256K1_INLINE static void satp_fe_limbs_from_words(uint64_t *l, const uint64_t *w) {
     int i;
     for (i = 0; i < SATP_FE_N; i++) {

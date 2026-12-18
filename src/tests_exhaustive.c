@@ -386,7 +386,7 @@ static void test_exhaustive_real_ecmult(const SATP_CONTEXT *ctx, const secp256k1
     secp256k1_scratch *scratch;
     int i, j, k;
 
-    /* 1. Exhaustive ecmult_const and ecmult_const_xonly over all 17 x 17 pairs. */
+    /* 1. Exhaustive ecmult_const over all 17 x 17 pairs. */
     for (i = 0; i < EX_BASIS_N; i++) {
         for (j = 0; j < EX_BASIS_N; j++) {
             secp256k1_scalar prod;
@@ -524,7 +524,7 @@ static void test_exhaustive_real_ecmult(const SATP_CONTEXT *ctx, const secp256k1
     }
 
     /* 4. Bit-boundary scalars 2^b and 2^b - 1 (b = 0..SATP_SC_BITS) across
-     *    ecmult_gen, ecmult_const, ecmult_const_xonly, and ecmult. */
+     *    ecmult_gen, ecmult_const, and ecmult. */
     {
         secp256k1_gej acc_pow, g_j, neg_g;
         secp256k1_scalar sc_pow, sc_pm1, one;
