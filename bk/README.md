@@ -1,5 +1,11 @@
 # bk: libsecp256k1 API parity for bk383 and bk511
 
+> This tree also carries a third curve, **satp521d1** (`y^2 = x^3 - 3x + 167884`
+> over `2^521 - 1`, `L = 66` bytes, SHA-512). It is specified in
+> [doc/satp521d1.md](doc/satp521d1.md) and built and tested by the same
+> Makefile; see the top-level [README](../README.md). The rest of this file
+> describes bk383 and bk511.
+
 This directory adapts libsecp256k1 (the rest of this repository, based on
 upstream `bitcoin-core/secp256k1` commit `813a75e`, unmodified; see
 [UPSTREAM.md](UPSTREAM.md)) to the `bk383` and `bk511` curves specified in the

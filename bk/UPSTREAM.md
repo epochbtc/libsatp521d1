@@ -2,7 +2,7 @@
 
 - **Upstream repository:** `https://github.com/bitcoin-core/secp256k1`
 - **Base commit:** `813a75ea98aa5fde3956951114bdab0000e7d66d` (`v0.8.0-144-g813a75e`)
-- **Upstream files modified:** none under `src/` or `include/` (outside `bk/`, only `.github/workflows/ci.yml`, `.github/workflows/bk-bench.yml`, `.github/actions/run-in-docker-action/action.yml`, `.github/scripts/gcp-runner-startup.sh`, `README.md`, and `SECURITY.md` are modified or added for libbkcurves CI and governance notices).
+- **Upstream files modified:** none under `src/` or `include/` (outside `bk/`, only `.github/workflows/ci.yml`, `.github/workflows/bk-bench.yml`, `.github/actions/run-in-docker-action/action.yml`, `.github/scripts/gcp-runner-startup.sh`, `README.md`, and `SECURITY.md` are modified or added for libbkcurves CI and governance notices; libsatp521d1 moved that `README.md` to `doc/README-libbkcurves.md`, wrote a new `README.md`, added `.github/workflows/satp521d1.yml` and limited `ci.yml` to manual runs).
 
 Run `python3 bk/tools/check_upstream_sync.py` after any upstream rebase or cherry-pick to detect which upstream blobs changed relative to the ledger below.
 

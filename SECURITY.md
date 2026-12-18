@@ -1,5 +1,9 @@
 # Security Policy
 
+> **Note (`libsatp521d1`):** The satp521d1 code under `bk/` is research code
+> and unaudited. Report problems with it in this repository's issue tracker,
+> not to libbkcurves and not to `secp256k1-security@bitcoincore.org`.
+
 > **Note (`libbkcurves` / `bk/`):** This repository is a research fork of
 > `bitcoin-core/secp256k1` adding experimental, unaudited `bk383` and `bk511`
 > implementations under `bk/`. **Do NOT send security reports for `bk/` code to

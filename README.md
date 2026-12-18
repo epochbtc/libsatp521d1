@@ -1,186 +1,112 @@
-> **Research Fork (`libbkcurves`):** This repository extends upstream
-> `bitcoin-core/secp256k1` (unmodified under `src/` and `include/`) with
-> experimental implementations of the `bk383` and `bk511` curves under
-> [`bk/`](bk/README.md). The `bk/` code implements draft specifications and
-> **has not been audited — do not use `bk/` with real keys, real funds, or in
-> consensus code.** See [`SECURITY.md`](SECURITY.md) before reporting issues.
+# libsatp521d1
 
-libsecp256k1
-============
+A C library for the elliptic curve **satp521d1**, with the API of
+[libsecp256k1](https://github.com/bitcoin-core/secp256k1): keys, ECDSA,
+Schnorr signatures, ECDH, public key recovery, MuSig2 and Silent Payments.
 
-![Dependencies: None](https://img.shields.io/badge/dependencies-none-success)
-[![irc.libera.chat #secp256k1](https://img.shields.io/badge/irc.libera.chat-%23secp256k1-success)](https://web.libera.chat/#secp256k1)
+> **Research code. It has not been audited. Do not use it to protect real
+> funds or in consensus code.**
 
-High-performance high-assurance C library for digital signatures and other cryptographic primitives on the secp256k1 elliptic curve.
+This library is derived from
+[libbkcurves](https://github.com/rbitcoin-org/libbkcurves) by reardencode,
+which is itself derived from libsecp256k1 by the Bitcoin Core developers. It
+adds satp521d1 as a third curve next to libbkcurves' `bk383` and `bk511`, which
+are kept and still tested. The original README of libbkcurves and
+libsecp256k1 is in [doc/README-libbkcurves.md](doc/README-libbkcurves.md).
+All code is under the MIT license ([COPYING](COPYING)).
 
-This library is intended to be the highest quality publicly available library for cryptography on the secp256k1 curve. However, the primary focus of its development has been for usage in the Bitcoin system and usage unlike Bitcoin's may be less well tested, verified, or suffer from a less well thought out interface. Correct usage requires some care and consideration that the library is fit for your application's purpose.
+## The curve
 
-Features:
-* secp256k1 ECDSA signing/verification and key generation.
-* Additive and multiplicative tweaking of secret/public keys.
-* Serialization/parsing of secret keys, public keys, signatures.
-* Constant time, constant memory access signing and public key generation.
-* Derandomized ECDSA (via RFC6979 or with a caller provided function.)
-* Very efficient implementation.
-* Suitable for embedded systems.
-* No runtime dependencies.
-* Optional module for public key recovery.
-* Optional module for ECDH key exchange.
-* Optional module for Schnorr signatures according to [BIP-340](https://github.com/bitcoin/bips/blob/master/bip-0340.mediawiki).
-* Optional module for ElligatorSwift key exchange according to [BIP-324](https://github.com/bitcoin/bips/blob/master/bip-0324.mediawiki).
-* Optional module for MuSig2 Schnorr multi-signatures according to [BIP-327](https://github.com/bitcoin/bips/blob/master/bip-0327.mediawiki).
-* Optional module for Silent Payments sending and receiving according to [BIP-352](https://github.com/bitcoin/bips/blob/master/bip-0352.mediawiki).
+`y^2 = x^3 - 3x + 167884` over the Mersenne prime field `p = 2^521 - 1`.
+The group has prime order `n` (cofactor 1, `n < p`, about `2^521`), and the
+quadratic twist also has prime order. `b = 167884` is the smallest positive
+`b` with both properties; the generator is the point with the smallest `x`
+(`x = 4`) and even `y`. It is the curve listed as "(NEW) Curve P-521" in
+Microsoft Research's NUMS curve-selection talks, with a generator and a name
+added here. It has no efficient endomorphism.
 
-Implementation details
-----------------------
+The full specification, with constants, encodings, hash tags and the
+signature schemes, is in [bk/doc/satp521d1.md](bk/doc/satp521d1.md).
 
-* General
-  * No runtime heap allocation.
-  * Extensive testing infrastructure.
-  * Structured to facilitate review and analysis.
-  * Intended to be portable to any system with a C89 compiler and uint64_t support.
-  * No use of floating types.
-  * Expose only higher level interfaces to minimize the API surface and improve application security. ("Be difficult to use insecurely.")
-* Field operations
-  * Optimized implementation of arithmetic modulo the curve's field size (2^256 - 0x1000003D1).
-    * Using 5 52-bit limbs
-    * Using 10 26-bit limbs (including hand-optimized assembly for 32-bit ARM, by Wladimir J. van der Laan).
-      * This is an experimental feature that has not received enough scrutiny to satisfy the standard of quality of this library but is made available for testing and review by the community.
-* Scalar operations
-  * Optimized implementation without data-dependent branches of arithmetic modulo the curve's order.
-    * Using 4 64-bit limbs (relying on __int128 support in the compiler).
-    * Using 8 32-bit limbs.
-* Modular inverses (both field elements and scalars) based on [safegcd](https://gcd.cr.yp.to/index.html) with some modifications, and a variable-time variant (by Peter Dettman).
-* Group operations
-  * Point addition formula specifically simplified for the curve equation (y^2 = x^3 + 7).
-  * Use addition between points in Jacobian and affine coordinates where possible.
-  * Use a unified addition/doubling formula where necessary to avoid data-dependent branches.
-  * Point/x comparison without a field inversion by comparison in the Jacobian coordinate space.
-* Point multiplication for verification (a*P + b*G).
-  * Use wNAF notation for point multiplicands.
-  * Use a much larger window for multiples of G, using precomputed multiples.
-  * Use Shamir's trick to do the multiplication with the public key and the generator simultaneously.
-  * Use secp256k1's efficiently-computable endomorphism to split the P multiplicand into 2 half-sized ones.
-* Point multiplication for signing
-  * Use a precomputed table of multiples of powers of 16 multiplied with the generator, so general multiplication becomes a series of additions.
-  * Intended to be completely free of timing sidechannels for secret-key operations (on reasonable hardware/toolchains)
-    * Access the table with branch-free conditional moves so memory access is uniform.
-    * No data-dependent branches
-  * Optional runtime blinding which attempts to frustrate differential power analysis.
-  * The precomputed tables add and eventually subtract points for which no known scalar (secret key) is known, preventing even an attacker with control over the secret key used to control the data internally.
+| | bytes |
+|---|---|
+| secret key, scalar, field element | 66 |
+| public key (compressed; `y` parity in the top bit of byte 0) | 66 |
+| ECDSA signature (compact) / DER maximum | 132 / 139 |
+| Schnorr signature | 132 |
+| ECDSA message digest | 64 |
 
-Obtaining and verifying
------------------------
+satp521d1 uses SHA-512 for its tagged hashes, RFC 6979 nonces
+(HMAC-SHA512), ECDH and the MuSig key-list hash. ECDSA signs a 64-byte digest
+without truncation. Schnorr signatures follow `bip-bk-schnorr` with full
+public keys (no x-only keys); nonces and challenges take 521 bits from two
+SHA-512 outputs.
 
-The git tag for each release (e.g. `v0.6.0`) is GPG-signed by one of the maintainers.
-For a fully verified build of this project, it is recommended to obtain this repository
-via git, obtain the GPG keys of the signing maintainer(s), and then verify the release
-tag's signature using git.
+## Building and testing
 
-This can be done with the following steps:
+Everything is under `bk/`. A C89 compiler and GNU make are enough; Python 3
+is needed only to regenerate files and for the differential test.
 
-1. Obtain the GPG keys listed in [SECURITY.md](./SECURITY.md).
-2. If possible, cross-reference these key IDs with another source controlled by its owner (e.g.
-   social media, personal website). This is to mitigate the unlikely case that incorrect 
-   content is being presented by this repository.
-3. Clone the repository: 
-    ```
-    git clone https://github.com/bitcoin-core/secp256k1
-    ```
-4. Check out the latest release tag, e.g. 
-    ```
-    git checkout v0.7.1
-    ```
-5. Use git to verify the GPG signature: 
-   ```
-   % git tag -v v0.7.1 | grep -C 3 'Good signature'
+```sh
+cd bk
+make -j4 check                  # tests for satp521d1, bk383, bk511 and the secp256k1 cross-check
+make check-exhaustive-orders    # whole-group tests on small subgroups (orders 7, 13, 199 for satp521d1)
+make check-fuzz                 # standalone fuzz targets
+make check-ctime                # constant-time tests (needs valgrind)
+make diff-satp521d1 DIFF_N=2000 # compare with the Python reference, tools/reference.py
+make bench                      # benchmarks
+```
 
-   gpg: Signature made Mon 26 Jan 2026 07:42:46 PM UTC
-   gpg:                using RSA key 2840EAABF4BC9F0FFD716AFAFBAFCC46DE2D3FE2
-   gpg: Good signature from "Pieter Wuille <pieter@wuille.net>" [unknown]
-   gpg:                 aka "Pieter Wuille <pieter.wuille@gmail.com>" [full]
-   gpg:                 aka "[jpeg image of size 5996]" [undefined]
-   gpg: WARNING: This key is not certified with a trusted signature!
-   gpg:          There is no indication that the signature belongs to the owner.
-   Primary key fingerprint: 133E AC17 9436 F14A 5CF1  B794 860F EB80 4E66 9320
-        Subkey fingerprint: 2840 EAAB F4BC 9F0F FD71  6AFA FBAF CC46 DE2D 3FE2
-   ```
+`make` builds `bk/build/libsatp521d1.a`. Link it with the headers in
+`bk/include/satp521d1*.h`. All symbols carry the `satp521d1_` prefix, so the
+library links next to libsecp256k1 and the bk curves.
 
-Building with Autotools
------------------------
+```c
+#include "satp521d1.h"
+#include "satp521d1_schnorrsig.h"
 
-    $ ./autogen.sh       # Generate a ./configure script
-    $ ./configure        # Generate a build system
-    $ make               # Run the actual build process
-    $ make check         # Run the test suite
-    $ sudo make install  # Install the library into the system (optional)
+satp521d1_context *ctx = satp521d1_context_create(SATP521D1_CONTEXT_NONE);
+satp521d1_keypair kp;
+unsigned char sig[132];
+/* seckey: 66 bytes, below n; msg32: 32 bytes; aux32: 32 random bytes */
+satp521d1_keypair_create(ctx, &kp, seckey);
+satp521d1_schnorrsig_sign32(ctx, sig, msg32, &kp, aux32);
+```
 
-To compile optional modules (such as Schnorr signatures), you need to run `./configure` with additional flags (such as `--enable-module-schnorrsig`). Run `./configure --help` to see the full list of available flags.
+Test vectors are in `bk/vectors/satp521d1-schnorr.csv` and
+`bk/vectors/satp521d1-ecdsa.csv`. They are generated from
+`bk/tools/reference.py` and compiled into the C tests.
 
-Building with CMake
--------------------
+## Performance
 
-To maintain a pristine source tree, CMake encourages to perform an out-of-source build by using a separate dedicated build tree.
+`make bench` (in `bk/`) prints these. One run on an x86-64 machine, gcc -O2,
+microseconds per operation from `ops_bench`, the best of 7 rounds:
 
-### Building on POSIX systems
+| | secp256k1 | bk511 | satp521d1 | satp521d1 / secp256k1 |
+|---|---:|---:|---:|---:|
+| key generation | 17.5 | 76.4 | 90.1 | 5.2 |
+| ECDSA sign | 24.5 | 87.9 | 112.6 | 4.6 |
+| ECDSA verify | 31.8 | 147.6 | 296.7 | 9.3 |
+| Schnorr sign | 18.8 | 82.5 | 113.6 | 6.1 |
+| Schnorr verify | 31.8 | 124.9 | 284.4 | 8.9 |
+| ECDH | 36.6 | 160.3 | 294.4 | 8.0 |
 
-    $ cmake -B build              # Generate a build system in subdirectory "build"
-    $ cmake --build build         # Run the actual build process
-    $ ctest --test-dir build      # Run the test suite
-    $ sudo cmake --install build  # Install the library into the system (optional)
+The machine was shared and busy, and repeated runs moved individual numbers
+by up to a third, so read the ratios, not the times. Signing and key
+generation cost about the same as on bk511; verification and ECDH cost about
+twice as much.
 
-To compile optional modules (such as Schnorr signatures), you need to run `cmake` with additional flags (such as `-DSECP256K1_ENABLE_MODULE_SCHNORRSIG=ON`). Run `cmake -B build -LH` or `ccmake -B build` to see the full list of available flags.
+Verification costs more than on secp256k1 because the scalars are twice as
+long, field elements are 9 limbs instead of 5, and there is no endomorphism
+to halve the scalar (bk511 has one).
 
-### Cross compiling
+## Status
 
-To alleviate issues with cross compiling, preconfigured toolchain files are available in the `cmake` directory.
-For example, to cross compile for Windows:
+- No audit, no formal verification of the new code, no stable API.
+- ElligatorSwift is not available for this curve: the map in this tree
+  needs `a = 0`.
+- Hand-optimised assembly from libsecp256k1 does not apply; the field code is
+  generated C.
 
-    $ cmake -B build -DCMAKE_TOOLCHAIN_FILE=cmake/x86_64-w64-mingw32.toolchain.cmake
-
-To cross compile for Android with [NDK](https://developer.android.com/ndk/guides/cmake) (using NDK's toolchain file, and assuming the `ANDROID_NDK_ROOT` environment variable has been set):
-
-    $ cmake -B build -DCMAKE_TOOLCHAIN_FILE="${ANDROID_NDK_ROOT}/build/cmake/android.toolchain.cmake" -DANDROID_ABI=arm64-v8a -DANDROID_PLATFORM=28
-
-### Building on Windows
-
-The following example assumes Visual Studio 2022. Using clang-cl is recommended.
-
-In "Developer Command Prompt for VS 2022":
-
-    >cmake -B build -T ClangCL
-    >cmake --build build --config RelWithDebInfo
-
-Usage examples
------------
-Usage examples can be found in the [examples](examples) directory. To compile them you need to configure with `--enable-examples`.
-  * [ECDSA example](examples/ecdsa.c)
-  * [Schnorr signatures example](examples/schnorr.c)
-  * [Deriving a shared secret (ECDH) example](examples/ecdh.c)
-  * [ElligatorSwift key exchange example](examples/ellswift.c)
-  * [MuSig2 Schnorr multi-signatures example](examples/musig.c)
-  * [Silent Payments send and receive example](examples/silentpayments.c)
-
-To compile the examples, make sure the corresponding modules are enabled.
-
-Benchmark
-------------
-If configured with `--enable-benchmark` (which is the default), binaries for benchmarking the libsecp256k1 functions will be present in the root directory after the build.
-
-To print the benchmark result to the command line:
-
-    $ ./bench_name
-
-To create a CSV file for the benchmark result :
-
-    $ ./bench_name | sed '2d;s/ \{1,\}//g' > bench_name.csv
-
-Reporting a vulnerability
-------------
-
-See [SECURITY.md](SECURITY.md)
-
-Contributing to libsecp256k1
-------------
-
-See [CONTRIBUTING.md](CONTRIBUTING.md)
+Report problems with the satp521d1 code in this repository's issue tracker,
+not to libbkcurves or libsecp256k1.
