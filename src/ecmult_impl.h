@@ -346,16 +346,11 @@ static void secp256k1_ecmult_strauss_wnaf(const struct secp256k1_strauss_state *
     }
 
     if (no) {
-        /* All entries share the denominator Z: entry (x, y) is the point
-         * (x/Z^2, y/Z^3). Divide it out. */
+        /* All entries share the denominator Z: invert Z once and convert
+         * directly to true affine coordinates in a single backward pass. */
         secp256k1_fe zinv;
-        size_t j;
-        secp256k1_ge_table_set_globalz(ts * no, state->pre_a, state->aux);
         secp256k1_fe_inv_var(&zinv, &Z);
-        for (j = 0; j < ts * no; j++) {
-            secp256k1_ge_set_ge_zinv(&state->pre_a[j], &state->pre_a[j], &zinv);
-            secp256k1_fe_normalize_weak(&state->pre_a[j].y);
-        }
+        satp_ge_table_set_globalz_inv(ts * no, state->pre_a, state->aux, &zinv);
     }
 
     if (ng) {

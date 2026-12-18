@@ -301,6 +301,37 @@ static void secp256k1_ge_table_set_globalz(size_t len, secp256k1_ge *a, const se
 #endif
 }
 
+/* Convert an odd-multiples table with implicit Z ratios directly to true affine
+ * coordinates in a single backward pass, given zinv = 1 / z(a[len - 1]). */
+static void satp_ge_table_set_globalz_inv(size_t len, secp256k1_ge *a, const secp256k1_fe *zr, const secp256k1_fe *zinv) {
+    size_t i;
+    secp256k1_fe zs;
+#ifdef VERIFY
+    SECP256K1_FE_VERIFY(zinv);
+    for (i = 0; i < len; i++) {
+        SECP256K1_GE_VERIFY(&a[i]);
+        SECP256K1_FE_VERIFY(&zr[i]);
+    }
+#endif
+
+    if (len > 0) {
+        i = len - 1;
+        zs = *zinv;
+        secp256k1_ge_set_ge_zinv(&a[i], &a[i], &zs);
+        while (i > 0) {
+            satp_fe_mul_low(&zs, &zs, &zr[i]);
+            i--;
+            secp256k1_ge_set_ge_zinv(&a[i], &a[i], &zs);
+        }
+    }
+
+#ifdef VERIFY
+    for (i = 0; i < len; i++) {
+        SECP256K1_GE_VERIFY(&a[i]);
+    }
+#endif
+}
+
 static void secp256k1_gej_set_infinity(secp256k1_gej *r) {
     r->infinity = 1;
     secp256k1_fe_set_int(&r->x, 0);
@@ -455,31 +486,41 @@ static SECP256K1_INLINE void satp_gej_double_l(secp256k1_fe *l, const secp256k1_
 }
 
 static SECP256K1_INLINE void secp256k1_gej_double(secp256k1_gej *r, const secp256k1_gej *a) {
-    /* Operations: 4 mul, 4 sqr, 8 add/sub/half/mul_int */
-    secp256k1_fe l, s, t;
+    /* Operations: 3 mul, 5 sqr (Bernstein-Lange dbl-2001-b for a = -3) */
+    secp256k1_fe zz, u, v, l, s, t, yz;
     SECP256K1_GEJ_VERIFY(a);
 
     r->infinity = a->infinity;
 
-    /* Formula used (upstream's, with T negated so that subtraction
-     * replaces the two negations):
-     * L = (3/2) * (X1 - Z1^2) * (X1 + Z1^2)
-     * S = Y1^2
-     * T = X1*S
+    /* Formula used (halved tangent slope with a = -3):
+     * ZZ = Z1^2
+     * L  = (3/2) * (X1 - ZZ) * (X1 + ZZ)
+     * S  = Y1^2
+     * Z3 = ((Y1 + Z1)^2 - S - ZZ) / 2   (= Y1*Z1)
+     * T  = X1*S
      * X3 = L^2 - 2*T
      * Y3 = L*(T - X3) - S^2
-     * Z3 = Y1*Z1
      */
 
-    satp_gej_double_l(&l, a);                /* L = (3/2)*X1^2 [+ (a/2)*Z1^4] (2); reads Z1 before r->z is written (r may alias a) */
-    secp256k1_fe_mul(&r->z, &a->z, &a->y); /* Z3 = Y1*Z1 (1) */
-    secp256k1_fe_sqr(&s, &a->y);           /* S = Y1^2 (1) */
-    satp_fe_mul_low(&t, &s, &a->x);          /* T = X1*S (1) */
-    satp_fe_sqr_low(&r->x, &l);              /* X3 = L^2 (1) */
-    satp_fe_sqr_low(&s, &s);                 /* S' = S^2 (1) */
-    satp_fe_double_x_t(&r->x, &t);           /* X3 = L^2 - 2*T (3), T' = 3*T - L^2 (3) */
-    satp_fe_mul_low(&r->y, &l, &t);          /* Y3 = L*(T - X3) (1) */
-    satp_fe_sub_m1_tight(&r->y, &r->y, &s);  /* Y3 = L*(T - X3) - S^2 (2) */
+    satp_fe_sqr_low(&zz, &a->z);              /* ZZ = Z1^2 (1) */
+    satp_fe_sub_m1_tight(&u, &a->x, &zz);     /* X1 - Z1^2 (<= 7) */
+    v = a->x;
+    secp256k1_fe_add(&v, &zz);                /* X1 + Z1^2 (<= 7) */
+    secp256k1_fe_mul(&l, &u, &v);             /* X1^2 - Z1^4 (1) */
+    secp256k1_fe_mul_3_half(&l);              /* L (2) */
+
+    yz = a->y;
+    secp256k1_fe_add(&yz, &a->z);             /* Y1 + Z1 (<= 5) */
+    secp256k1_fe_sqr(&yz, &yz);               /* (Y1 + Z1)^2 (1) */
+    secp256k1_fe_sqr(&s, &a->y);              /* S = Y1^2 (1) */
+    satp_fe_double_z3(&r->z, &yz, &s, &zz);   /* Z3 = ((Y1 + Z1)^2 - Y1^2 - Z1^2)/2 (1) */
+
+    satp_fe_mul_low(&t, &s, &a->x);           /* T = X1*S (1) */
+    satp_fe_sqr_low(&r->x, &l);               /* X3 = L^2 (1) */
+    satp_fe_sqr_low(&s, &s);                  /* S' = S^2 (1) */
+    satp_fe_double_x_t(&r->x, &t);            /* X3 = L^2 - 2*T (1), T' = 3*T - L^2 (3) */
+    satp_fe_mul_low(&r->y, &l, &t);           /* Y3 = L*(T - X3) (1) */
+    satp_fe_sub_m1_tight(&r->y, &r->y, &s);   /* Y3 = L*(T - X3) - S^2 (2) */
 
     SECP256K1_GEJ_VERIFY(r);
 }
@@ -602,11 +643,11 @@ SECP256K1_INLINE static void secp256k1_gej_impl_add_ge_var(secp256k1_gej *r, con
         return;
     }
 
-    secp256k1_fe_sqr(&z12, &a->z);
-    secp256k1_fe_mul(&u2, &b->x, &z12);
-    secp256k1_fe_mul(&s2, &b->y, &z12); secp256k1_fe_mul(&s2, &s2, &a->z);
+    satp_fe_sqr_low(&z12, &a->z);
+    satp_fe_mul_low(&u2, &z12, &b->x);
+    satp_fe_mul_low(&s2, &z12, &b->y); satp_fe_mul_low(&s2, &s2, &a->z);
     secp256k1_fe_sub(&h, &u2, &a->x, SECP256K1_GEJ_X_MAGNITUDE_MAX);
-    secp256k1_fe_sub(&i, &a->y, &s2, 1);
+    satp_fe_sub_m1_tight(&i, &a->y, &s2);
     if (secp256k1_fe_normalizes_to_zero_var(&h)) {
         if (secp256k1_fe_normalizes_to_zero_var(&i)) {
             secp256k1_gej_double_var(r, a, rzr);
@@ -623,23 +664,20 @@ SECP256K1_INLINE static void secp256k1_gej_impl_add_ge_var(secp256k1_gej *r, con
     if (rzr != NULL) {
         *rzr = h;
     }
-    secp256k1_fe_mul(&r->z, &a->z, &h);
+    satp_fe_mul_low(&r->z, &a->z, &h);
 
     /* Upstream negates H^2; here H3 and T stay positive and subtraction
      * replaces that negation: X3 = I^2 - H3 - 2T, Y3 = (X3 - T)*I - H3*S1.
      * Read a->x before writing r->x, and a->y before writing r->y (r == a safe). */
     secp256k1_fe_sqr(&h2, &h);
-    secp256k1_fe_mul(&h3, &h2, &h);            /* H3 = H^3 (1) */
-    secp256k1_fe_mul(&t, &a->x, &h2);          /* T = U1*H^2 (1) */
+    satp_fe_mul_low(&h3, &h2, &h);             /* H3 = H^3 (1) */
+    satp_fe_mul_low(&t, &h2, &a->x);           /* T = U1*H^2 (1) */
 
     secp256k1_fe_sqr(&r->x, &i);
-    secp256k1_fe_sub2(&r->x, &r->x, &t, 1);    /* I^2 - 2T (4) */
-    secp256k1_fe_sub(&r->x, &r->x, &h3, 1);    /* X3 = I^2 - 2T - H3 (6) */
-
-    secp256k1_fe_sub(&t, &r->x, &t, 1);        /* X3 - T (8) */
-    secp256k1_fe_mul(&h3, &h3, &a->y);         /* H3*S1 (1) */
+    satp_fe_add_x_t(&r->x, &t, &h3);           /* X3 = I^2 - 2T - H3 (1), T' = X3 - T (4) */
+    satp_fe_mul_low(&h3, &h3, &a->y);          /* H3*S1 (1) */
     secp256k1_fe_mul(&r->y, &t, &i);
-    secp256k1_fe_sub(&r->y, &r->y, &h3, 1);    /* Y3 = (X3 - T)*I - H3*S1 (3) */
+    satp_fe_sub_m1_tight(&r->y, &r->y, &h3);   /* Y3 = (X3 - T)*I - H3*S1 (2) */
 }
 static void secp256k1_gej_add_ge_var(secp256k1_gej *r, const secp256k1_gej *a, const secp256k1_ge *b, secp256k1_fe *rzr) {
     SECP256K1_GEJ_VERIFY(a);
@@ -668,13 +706,11 @@ SECP256K1_INLINE static void secp256k1_gej_impl_add_zinv_var(secp256k1_gej *r, c
         return;
     }
 
-    /** We need to calculate (rx,ry,rz) = (ax,ay,az) + (bx,by,1/bzinv). Due to
-     *  the a=0 short Weierstrass isomorphism we can multiply the Z coordinates
-     *  on both sides by bzinv, and get: (rx,ry,rz*bzinv) = (ax,ay,az*bzinv) +
-     *  (bx,by,1). This means that (rx,ry,rz) can be calculated as
-     *  (ax,ay,az*bzinv) + (bx,by,1), when not applying the bzinv factor to rz.
-     *  The variable az below holds the modified Z coordinate for a, which is used
-     *  for the computation of rx and ry, but not for rz.
+    /** We need to calculate (rx,ry,rz) = (ax,ay,az) + (bx,by,1/bzinv). For
+     *  distinct points the chord formula does not depend on the curve parameter
+     *  a, so multiplying the Z coordinates by bzinv gives
+     *  (rx,ry,rz*bzinv) = (ax,ay,az*bzinv) + (bx,by,1). When A == B we fall
+     *  back to doubling a directly with its unmodified a->z on the real curve.
      */
     secp256k1_fe_mul(&az, &a->z, bzinv);
 
@@ -780,23 +816,23 @@ static void secp256k1_gej_add_ge(secp256k1_gej *r, const secp256k1_gej *a, const
      *      of odd order has y = 0.)
      */
 
-    secp256k1_fe_sqr(&zz, &a->z);                       /* z = Z1^2 */
+    satp_fe_sqr_low(&zz, &a->z);                        /* z = Z1^2 */
     u1 = a->x;                                          /* u1 = U1 = X1*Z2^2 (GEJ_X_M) */
-    secp256k1_fe_mul(&u2, &b->x, &zz);                  /* u2 = U2 = X2*Z1^2 (1) */
+    satp_fe_mul_low(&u2, &zz, &b->x);                   /* u2 = U2 = X2*Z1^2 (1) */
     s1 = a->y;                                          /* s1 = S1 = Y1*Z2^3 (GEJ_Y_M) */
-    secp256k1_fe_mul(&s2, &b->y, &zz);                  /* s2 = Y2*Z1^2 (1) */
-    secp256k1_fe_mul(&s2, &s2, &a->z);                  /* s2 = S2 = Y2*Z1^3 (1) */
+    satp_fe_mul_low(&s2, &zz, &b->y);                   /* s2 = Y2*Z1^2 (1) */
+    satp_fe_mul_low(&s2, &s2, &a->z);                   /* s2 = S2 = Y2*Z1^3 (1) */
     t = u1; secp256k1_fe_add(&t, &u2);                  /* t = T = U1+U2 (GEJ_X_M+1) */
     m = s1; secp256k1_fe_add(&m, &s2);                  /* m = M = S1+S2 (GEJ_Y_M+1) */
     secp256k1_fe_sqr(&rr, &t);                          /* rr = T^2 (1) */
-    secp256k1_fe_negate(&m_alt, &u2, 1);                /* Malt = -X2*Z1^2 (2) */
+    satp_fe_neg_m1_tight(&m_alt, &u2);                  /* Malt = -X2*Z1^2 (1) */
     secp256k1_fe_mul(&tt, &u1, &m_alt);                 /* tt = -U1*U2 (1) */
     secp256k1_fe_add(&rr, &tt);                         /* rr = R = T^2-U1*U2 (2) */
     {
         /* lambda's numerator is x1^2 + x1*x2 + x2^2 + a; in Jacobian form
          * (Z2 = 1) that is (R + a*Z1^4) / Z1^4, so R gets the term -3*Z1^4. */
         secp256k1_fe z4;
-        secp256k1_fe_sqr(&z4, &zz);                     /* z4 = Z1^4 (1) */
+        satp_fe_sqr_low(&z4, &zz);                      /* z4 = Z1^4 (1) */
         secp256k1_fe_mul_int(&z4, 3);                   /* z4 = 3*Z1^4 (3) */
         secp256k1_fe_sub(&rr, &rr, &z4, 3);             /* rr = R = T^2-U1*U2-3*Z1^4 (6) */
         secp256k1_fe_normalize_weak(&rr);               /* (1) */
@@ -810,10 +846,10 @@ static void secp256k1_gej_add_ge(secp256k1_gej *r, const secp256k1_gej *a, const
      * this. */
     rr_alt = s1;
     secp256k1_fe_mul_int(&rr_alt, 2);       /* rr_alt = Y1*Z2^3 - Y2*Z1^3 (GEJ_Y_M*2) */
-    secp256k1_fe_add(&m_alt, &u1);          /* Malt = X1*Z2^2 - X2*Z1^2 (GEJ_X_M+2) */
+    secp256k1_fe_add(&m_alt, &u1);          /* Malt = X1*Z2^2 - X2*Z1^2 (GEJ_X_M+1) */
 
     secp256k1_fe_cmov(&rr_alt, &rr, !degenerate);       /* rr_alt (GEJ_Y_M*2) */
-    secp256k1_fe_cmov(&m_alt, &m, !degenerate);         /* m_alt (GEJ_X_M+2) */
+    secp256k1_fe_cmov(&m_alt, &m, !degenerate);         /* m_alt (GEJ_X_M+1) */
     /* Now Ralt / Malt = lambda and is guaranteed not to be Ralt / 0.
      * From here on out Ralt and Malt represent the numerator
      * and denominator of lambda; R and M represent the explicit
@@ -826,10 +862,10 @@ static void secp256k1_gej_add_ge(secp256k1_gej *r, const secp256k1_gej *a, const
      * so M^3 * Malt is either Malt^4 (which is computed by squaring), or
      * zero (which is "computed" by cmov). So the cost is one squaring
      * versus two multiplications. */
-    secp256k1_fe_sqr(&n, &n);                           /* n = Malt^4 (1) */
+    satp_fe_sqr_low(&n, &n);                            /* n = Malt^4 (1) */
     secp256k1_fe_cmov(&n, &m, degenerate);              /* n = M^3 * Malt (GEJ_Y_M+1) */
     secp256k1_fe_sqr(&t, &rr_alt);                      /* t = Ralt^2 (1) */
-    secp256k1_fe_mul(&r->z, &a->z, &m_alt);             /* r->z = Z3 = Malt*Z (1) */
+    satp_fe_mul_low(&r->z, &a->z, &m_alt);              /* r->z = Z3 = Malt*Z (1) */
     secp256k1_fe_add(&t, &q);                           /* t = Ralt^2 + Q (2) */
     r->x = t;                                           /* r->x = X3 = Ralt^2 + Q (2) */
     secp256k1_fe_mul_int(&t, 2);                        /* t = 2*X3 (4) */

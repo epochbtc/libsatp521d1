@@ -101,7 +101,7 @@ static void secp256k1_ecmult_const(secp256k1_gej *r, const secp256k1_ge *a, cons
     secp256k1_fe zr[ECMULT_CONST_TABLE_SIZE];
     secp256k1_fe global_z;
     secp256k1_gej aj;
-    int group, i;
+    int group;
 
     if (secp256k1_ge_is_infinity(a)) {
         secp256k1_gej_set_infinity(r);
@@ -112,15 +112,12 @@ static void secp256k1_ecmult_const(secp256k1_gej *r, const secp256k1_ge *a, cons
     secp256k1_scalar_add(&s, q, &secp256k1_ecmult_const_K);
     secp256k1_scalar_half(&s, &s);
 
-    /* Odd multiples of A in true affine coordinates. */
+    /* Odd multiples of A in true affine coordinates (single backward pass,
+     * constant-time inversion so timing does not leak information about A). */
     secp256k1_gej_set_ge(&aj, a);
     secp256k1_ecmult_odd_multiples_table(ECMULT_CONST_TABLE_SIZE, pre_a, zr, &global_z, &aj);
-    secp256k1_ge_table_set_globalz(ECMULT_CONST_TABLE_SIZE, pre_a, zr);
-    secp256k1_fe_inv_var(&global_z, &global_z);
-    for (i = 0; i < ECMULT_CONST_TABLE_SIZE; i++) {
-        secp256k1_ge_set_ge_zinv(&pre_a[i], &pre_a[i], &global_z);
-        secp256k1_fe_normalize_weak(&pre_a[i].y);
-    }
+    secp256k1_fe_inv(&global_z, &global_z);
+    satp_ge_table_set_globalz_inv(ECMULT_CONST_TABLE_SIZE, pre_a, zr, &global_z);
 
     for (group = ECMULT_CONST_GROUPS - 1; group >= 0; --group) {
         /* get_bits_var is constant-time in the scalar, variable only in offset/count. */

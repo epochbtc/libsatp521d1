@@ -595,4 +595,72 @@ SECP256K1_INLINE static void satp_fe_double_x_t(secp256k1_fe *rx, secp256k1_fe *
 #endif
 }
 
+SECP256K1_INLINE static void satp_fe_add_x_t(secp256k1_fe *rx, secp256k1_fe *t, const secp256k1_fe *h3) {
+#ifdef SATP_FE_HAS_TIGHT_OPS
+#ifdef VERIFY
+    {
+        int i;
+        SECP256K1_FE_VERIFY(rx);
+        SECP256K1_FE_VERIFY(t);
+        SECP256K1_FE_VERIFY(h3);
+        for (i = 0; i < SATP_FE_N - 1; i++) {
+            VERIFY_CHECK(rx->n[i] <= SATP_FE_M + 256);
+            VERIFY_CHECK(t->n[i] <= SATP_FE_M + 256);
+            VERIFY_CHECK(h3->n[i] <= SATP_FE_M + 256);
+        }
+        VERIFY_CHECK(rx->n[SATP_FE_N - 1] <= SATP_FE_TOPM + SATP_FE_FRESH_TOP_EXCESS);
+        VERIFY_CHECK(t->n[SATP_FE_N - 1] <= SATP_FE_TOPM + SATP_FE_FRESH_TOP_EXCESS);
+        VERIFY_CHECK(h3->n[SATP_FE_N - 1] <= SATP_FE_TOPM + SATP_FE_FRESH_TOP_EXCESS);
+    }
+#endif
+    satp_fe_impl_add_x_t(rx, t, h3);
+#ifdef VERIFY
+    rx->magnitude = 1;
+    rx->normalized = 0;
+    t->magnitude = 4;
+    t->normalized = 0;
+    SECP256K1_FE_VERIFY(rx);
+    SECP256K1_FE_VERIFY(t);
+#endif
+#else
+    secp256k1_fe_sub2(rx, rx, t, 1);
+    secp256k1_fe_sub(rx, rx, h3, 1);
+    secp256k1_fe_sub(t, rx, t, 1);
+#endif
+}
+
+SECP256K1_INLINE static void satp_fe_double_z3(secp256k1_fe *r, const secp256k1_fe *yz, const secp256k1_fe *s, const secp256k1_fe *zz) {
+#ifdef SATP_FE_HAS_TIGHT_OPS
+#ifdef VERIFY
+    {
+        int i;
+        SECP256K1_FE_VERIFY(yz);
+        SECP256K1_FE_VERIFY(s);
+        SECP256K1_FE_VERIFY(zz);
+        for (i = 0; i < SATP_FE_N - 1; i++) {
+            VERIFY_CHECK(yz->n[i] <= SATP_FE_M + 256);
+            VERIFY_CHECK(s->n[i] <= SATP_FE_M + 256);
+            VERIFY_CHECK(zz->n[i] <= SATP_FE_M + 256);
+        }
+        VERIFY_CHECK(yz->n[SATP_FE_N - 1] <= SATP_FE_TOPM + SATP_FE_FRESH_TOP_EXCESS);
+        VERIFY_CHECK(s->n[SATP_FE_N - 1] <= SATP_FE_TOPM + SATP_FE_FRESH_TOP_EXCESS);
+        VERIFY_CHECK(zz->n[SATP_FE_N - 1] <= SATP_FE_TOPM + SATP_FE_FRESH_TOP_EXCESS);
+    }
+#endif
+    satp_fe_impl_double_z3(r, yz, s, zz);
+#ifdef VERIFY
+    r->magnitude = 1;
+    r->normalized = 0;
+    SECP256K1_FE_VERIFY(r);
+#endif
+#else
+    secp256k1_fe tmp = *yz;
+    secp256k1_fe_sub(&tmp, &tmp, s, 1);
+    secp256k1_fe_sub(&tmp, &tmp, zz, 1);
+    secp256k1_fe_half(&tmp);
+    secp256k1_fe_normalize_weak(&tmp);
+    *r = tmp;
+#endif
+}
+
 #endif /* SECP256K1_FIELD_IMPL_H */

@@ -402,6 +402,297 @@ def emit_mulsqr_32(lay, K, c_const, fold, sqr):
     return "\n".join(decls + body), out_top_excess
 
 
+def emit_mul_low_521(lay, K, c_const, fold):
+    """Single-accumulator 9x58 fe_mul_low for p = 2^521 - 1 (fold = 2, c = 1)."""
+    N, R = lay["N"], lay["R"]
+    TOP = K - R * (N - 1)
+    M = 2**R - 1
+    TOPM = 2**TOP - 1
+    assert N == 9 and R == 58 and TOP == 57 and c_const == 1 and fold == 2
+    out = []
+    w = out.append
+    for i in range(N):
+        w("    uint64_t a%d = a->n[%d];" % (i, i))
+    for i in range(1, N):
+        w("    uint64_t a%d_2 = a%d * 2;" % (i, i))
+    w("    uint64_t t0, t1;")
+    w("    secp256k1_uint128 c;")
+    w("    secp256k1_u128_from_u64(&c, 0);")
+    for k in range(N):
+        for i in range(N):
+            j = (k - i) % N
+            if i + j < N:
+                w("    secp256k1_u128_accum_mul(&c, a%d, b->n[%d]);" % (i, j))
+            else:
+                w("    secp256k1_u128_accum_mul(&c, a%d_2, b->n[%d]);" % (i, j))
+        if k == 0:
+            w("    t0 = secp256k1_u128_to_u64(&c) & 0x%xULL;" % M)
+            w("    secp256k1_u128_rshift(&c, %d);" % R)
+        elif k == 1:
+            w("    t1 = secp256k1_u128_to_u64(&c) & 0x%xULL;" % M)
+            w("    secp256k1_u128_rshift(&c, %d);" % R)
+        elif k < N - 1:
+            w("    r->n[%d] = secp256k1_u128_to_u64(&c) & 0x%xULL;" % (k, M))
+            w("    secp256k1_u128_rshift(&c, %d);" % R)
+        else:
+            w("    r->n[%d] = secp256k1_u128_to_u64(&c) & 0x%xULL;" % (k, TOPM))
+            w("    secp256k1_u128_rshift(&c, %d);" % TOP)
+    w("    secp256k1_u128_accum_u64(&c, t0);")
+    w("    r->n[0] = secp256k1_u128_to_u64(&c) & 0x%xULL;" % M)
+    w("    secp256k1_u128_rshift(&c, %d);" % R)
+    w("    r->n[1] = t1 + secp256k1_u128_to_u64(&c);")
+    return "\n".join(out)
+
+
+def emit_sqr_low_521(lay, K, c_const, fold):
+    """Single-accumulator 9x58 fe_sqr_low for p = 2^521 - 1 (fold = 2, c = 1)."""
+    N, R = lay["N"], lay["R"]
+    TOP = K - R * (N - 1)
+    M = 2**R - 1
+    TOPM = 2**TOP - 1
+    assert N == 9 and R == 58 and TOP == 57 and c_const == 1 and fold == 2
+    out = []
+    w = out.append
+    for i in range(N):
+        w("    uint64_t a%d = a->n[%d];" % (i, i))
+    w("    uint64_t t0, t1;")
+    w("    secp256k1_uint128 c;")
+    w("    secp256k1_u128_from_u64(&c, 0);")
+    for k in range(N):
+        for i in range(N):
+            j = (k - i) % N
+            if i > j:
+                continue
+            if i + j < N:
+                if i == j:
+                    w("    secp256k1_u128_accum_mul(&c, a%d, a%d);" % (i, i))
+                else:
+                    w("    secp256k1_u128_accum_mul(&c, a%d * 2, a%d);" % (i, j))
+            else:
+                if i == j:
+                    w("    secp256k1_u128_accum_mul(&c, a%d * 2, a%d);" % (i, i))
+                else:
+                    w("    secp256k1_u128_accum_mul(&c, a%d * 4, a%d);" % (i, j))
+        if k == 0:
+            w("    t0 = secp256k1_u128_to_u64(&c) & 0x%xULL;" % M)
+            w("    secp256k1_u128_rshift(&c, %d);" % R)
+        elif k == 1:
+            w("    t1 = secp256k1_u128_to_u64(&c) & 0x%xULL;" % M)
+            w("    secp256k1_u128_rshift(&c, %d);" % R)
+        elif k < N - 1:
+            w("    r->n[%d] = secp256k1_u128_to_u64(&c) & 0x%xULL;" % (k, M))
+            w("    secp256k1_u128_rshift(&c, %d);" % R)
+        else:
+            w("    r->n[%d] = secp256k1_u128_to_u64(&c) & 0x%xULL;" % (k, TOPM))
+            w("    secp256k1_u128_rshift(&c, %d);" % TOP)
+    w("    secp256k1_u128_accum_u64(&c, t0);")
+    w("    r->n[0] = secp256k1_u128_to_u64(&c) & 0x%xULL;" % M)
+    w("    secp256k1_u128_rshift(&c, %d);" % R)
+    w("    r->n[1] = t1 + secp256k1_u128_to_u64(&c);")
+    return "\n".join(out)
+
+
+def emit_karatsuba3_521(sqr, mag8):
+    """3-way Karatsuba (54 muls for mul, 36 muls for sqr) for satp521d1 9x58
+    over p = 2^521 - 1 (X = 2^174, X^3 = 2^522 = 2 mod p), using native uint128_t.
+    All intermediates are non-negative and strictly below 2^128 even at mag 8."""
+    M = (1 << 58) - 1
+    TOPM = (1 << 57) - 1
+    decls = []
+    body = []
+    w = body.append
+
+    for i in range(9):
+        decls.append(f"    uint64_t a{i} = a->n[{i}];")
+    if not sqr:
+        for i in range(9):
+            decls.append(f"    uint64_t b{i} = b->n[{i}];")
+    decls.append("    uint64_t sa0, sa1, sa2;")
+    if not sqr:
+        decls.append("    uint64_t sb0, sb1, sb2;")
+    decls.append("    uint64_t t0, t1, t2;")
+    for pref in ("p0_", "p1_", "p2_", "q01_", "q02_", "q12_", "d01_", "d02_", "d12_"):
+        decls.append("    uint128_t " + ", ".join(f"{pref}{k}" for k in range(5)) + ";")
+    decls.append("    uint128_t c;")
+
+    def emit_3x3(prefix, ax, bx):
+        if not sqr:
+            w(f"    {prefix}0 = (uint128_t){ax[0]} * {bx[0]};")
+            w(f"    {prefix}1 = (uint128_t){ax[0]} * {bx[1]} + (uint128_t){ax[1]} * {bx[0]};")
+            w(f"    {prefix}2 = (uint128_t){ax[0]} * {bx[2]} + (uint128_t){ax[1]} * {bx[1]} + (uint128_t){ax[2]} * {bx[0]};")
+            w(f"    {prefix}3 = (uint128_t){ax[1]} * {bx[2]} + (uint128_t){ax[2]} * {bx[1]};")
+            w(f"    {prefix}4 = (uint128_t){ax[2]} * {bx[2]};")
+        else:
+            w(f"    {prefix}0 = (uint128_t){ax[0]} * {ax[0]};")
+            w(f"    {prefix}1 = (uint128_t)({ax[0]} * 2) * {ax[1]};")
+            w(f"    {prefix}2 = (uint128_t)({ax[0]} * 2) * {ax[2]} + (uint128_t){ax[1]} * {ax[1]};")
+            w(f"    {prefix}3 = (uint128_t)({ax[1]} * 2) * {ax[2]};")
+            w(f"    {prefix}4 = (uint128_t){ax[2]} * {ax[2]};")
+
+    A = [[f"a{i}" for i in range(0, 3)], [f"a{i}" for i in range(3, 6)], [f"a{i}" for i in range(6, 9)]]
+    B = [[f"b{i}" for i in range(0, 3)], [f"b{i}" for i in range(3, 6)], [f"b{i}" for i in range(6, 9)]] if not sqr else A
+
+    # P0, P1, P2
+    emit_3x3("p0_", A[0], B[0])
+    emit_3x3("p1_", A[1], B[1])
+    emit_3x3("p2_", A[2], B[2])
+
+    # D01 = (A0+A1)*(B0+B1) - P0 - P1
+    w("    sa0 = a0 + a3; sa1 = a1 + a4; sa2 = a2 + a5;")
+    if not sqr:
+        w("    sb0 = b0 + b3; sb1 = b1 + b4; sb2 = b2 + b5;")
+    emit_3x3("q01_", ["sa0", "sa1", "sa2"], ["sb0", "sb1", "sb2"] if not sqr else ["sa0", "sa1", "sa2"])
+    for k in range(5):
+        w(f"    d01_{k} = q01_{k} - p0_{k} - p1_{k};")
+
+    # D02 = (A0+A2)*(B0+B2) - P0 - P2
+    w("    sa0 = a0 + a6; sa1 = a1 + a7; sa2 = a2 + a8;")
+    if not sqr:
+        w("    sb0 = b0 + b6; sb1 = b1 + b7; sb2 = b2 + b8;")
+    emit_3x3("q02_", ["sa0", "sa1", "sa2"], ["sb0", "sb1", "sb2"] if not sqr else ["sa0", "sa1", "sa2"])
+    for k in range(5):
+        w(f"    d02_{k} = q02_{k} - p0_{k} - p2_{k};")
+
+    # D12 = (A1+A2)*(B1+B2) - P1 - P2
+    w("    sa0 = a3 + a6; sa1 = a4 + a7; sa2 = a5 + a8;")
+    if not sqr:
+        w("    sb0 = b3 + b6; sb1 = b4 + b7; sb2 = b5 + b8;")
+    emit_3x3("q12_", ["sa0", "sa1", "sa2"], ["sb0", "sb1", "sb2"] if not sqr else ["sa0", "sa1", "sa2"])
+    for k in range(5):
+        w(f"    d12_{k} = q12_{k} - p1_{k} - p2_{k};")
+
+    # Combine into 9 columns mod (2^522 - 2) and carry-propagate in one pass
+    w("    c = p0_0 + ((d12_0 + d02_3 + p1_3) << 1);")
+    w(f"    t0 = (uint64_t)c & 0x{M:x}ULL; c >>= 58;")
+    w("    c += p0_1 + ((d12_1 + d02_4 + p1_4) << 1);")
+    w(f"    t1 = (uint64_t)c & 0x{M:x}ULL; c >>= 58;")
+    w("    c += p0_2 + (d12_2 << 1);")
+    w(f"    t2 = (uint64_t)c & 0x{M:x}ULL; c >>= 58;")
+    w("    c += p0_3 + d01_0 + ((d12_3 + p2_0) << 1);")
+    w(f"    r->n[3] = (uint64_t)c & 0x{M:x}ULL; c >>= 58;")
+    w("    c += p0_4 + d01_1 + ((d12_4 + p2_1) << 1);")
+    w(f"    r->n[4] = (uint64_t)c & 0x{M:x}ULL; c >>= 58;")
+    w("    c += d01_2 + (p2_2 << 1);")
+    w(f"    r->n[5] = (uint64_t)c & 0x{M:x}ULL; c >>= 58;")
+    w("    c += d01_3 + (p2_3 << 1) + d02_0 + p1_0;")
+    w(f"    r->n[6] = (uint64_t)c & 0x{M:x}ULL; c >>= 58;")
+    w("    c += d01_4 + (p2_4 << 1) + d02_1 + p1_1;")
+    w(f"    r->n[7] = (uint64_t)c & 0x{M:x}ULL; c >>= 58;")
+    w("    c += d02_2 + p1_2;")
+    w(f"    r->n[8] = (uint64_t)c & 0x{TOPM:x}ULL; c >>= 57;")
+    # Fold top carry (2^521 = 1 mod p) into t0, t1, t2
+    w("    c += t0;")
+    w(f"    r->n[0] = (uint64_t)c & 0x{M:x}ULL; c >>= 58;")
+    if mag8:
+        w("    t1 += (uint64_t)c;")
+        w(f"    r->n[1] = t1 & 0x{M:x}ULL;")
+        w("    r->n[2] = t2 + (t1 >> 58);")
+    else:
+        w("    r->n[1] = t1 + (uint64_t)c;")
+        w("    r->n[2] = t2;")
+    return "\n".join(decls + body)
+
+
+def emit_karatsuba3_low_stream_521():
+    """Streaming 3-way Karatsuba (54 muls) for satp521d1 mul_low.
+    Streams Q01, Q02, Q12, then P0, P1, P2 directly into c0..c8 using a single
+    temporary uint128_t v, cutting peak live uint128_t variables from 30 to 10.
+    Every intermediate is non-negative and < 2^125 < 2^128."""
+    M = (1 << 58) - 1
+    TOPM = (1 << 57) - 1
+    decls = []
+    body = []
+    w = body.append
+
+    for i in range(9):
+        decls.append(f"    uint64_t a{i} = a->n[{i}];")
+    for i in range(9):
+        decls.append(f"    uint64_t b{i} = b->n[{i}];")
+    decls.append("    uint64_t sa0, sa1, sa2, sb0, sb1, sb2;")
+    decls.append("    uint64_t t0, t1;")
+    decls.append("    uint128_t c0, c1, c2, c3, c4, c5, c6, c7, c8, v;")
+
+    def expr3(k, ax, bx):
+        if k == 0:
+            return f"(uint128_t){ax[0]} * {bx[0]}"
+        elif k == 1:
+            return f"(uint128_t){ax[0]} * {bx[1]} + (uint128_t){ax[1]} * {bx[0]}"
+        elif k == 2:
+            return f"(uint128_t){ax[0]} * {bx[2]} + (uint128_t){ax[1]} * {bx[1]} + (uint128_t){ax[2]} * {bx[0]}"
+        elif k == 3:
+            return f"(uint128_t){ax[1]} * {bx[2]} + (uint128_t){ax[2]} * {bx[1]}"
+        else:
+            return f"(uint128_t){ax[2]} * {bx[2]}"
+
+    A = [[f"a{i}" for i in range(0, 3)], [f"a{i}" for i in range(3, 6)], [f"a{i}" for i in range(6, 9)]]
+    B = [[f"b{i}" for i in range(0, 3)], [f"b{i}" for i in range(3, 6)], [f"b{i}" for i in range(6, 9)]]
+    SA = ["sa0", "sa1", "sa2"]
+    SB = ["sb0", "sb1", "sb2"]
+
+    # 1. Q01 -> c3..c7
+    w("    sa0 = a0 + a3; sa1 = a1 + a4; sa2 = a2 + a5;")
+    w("    sb0 = b0 + b3; sb1 = b1 + b4; sb2 = b2 + b5;")
+    for k in range(5):
+        w(f"    c{3+k} = {expr3(k, SA, SB)};")
+
+    # 2. Q02 -> c6..c8, 2* -> c0..c1
+    w("    sa0 = a0 + a6; sa1 = a1 + a7; sa2 = a2 + a8;")
+    w("    sb0 = b0 + b6; sb1 = b1 + b7; sb2 = b2 + b8;")
+    w(f"    c6 += {expr3(0, SA, SB)};")
+    w(f"    c7 += {expr3(1, SA, SB)};")
+    w(f"    c8 = {expr3(2, SA, SB)};")
+    w(f"    c0 = ({expr3(3, SA, SB)}) << 1;")
+    w(f"    c1 = ({expr3(4, SA, SB)}) << 1;")
+
+    # 3. 2*Q12 -> c0..c4
+    w("    sa0 = a3 + a6; sa1 = a4 + a7; sa2 = a5 + a8;")
+    w("    sb0 = b3 + b6; sb1 = b4 + b7; sb2 = b5 + b8;")
+    w(f"    c0 += ({expr3(0, SA, SB)}) << 1;")
+    w(f"    c1 += ({expr3(1, SA, SB)}) << 1;")
+    w(f"    c2 = ({expr3(2, SA, SB)}) << 1;")
+    w(f"    c3 += ({expr3(3, SA, SB)}) << 1;")
+    w(f"    c4 += ({expr3(4, SA, SB)}) << 1;")
+
+    # 4. P0: +c[0..4], -c[3..7], -c[6..8], -2*c[0..1]
+    for k in range(5):
+        w(f"    v = {expr3(k, A[0], B[0])};")
+        if k < 3:
+            w(f"    c{k} += v; c{3+k} -= v; c{6+k} -= v;")
+        else:
+            # k = 3, 4: +c[k], -c[3+k], -2*c[k-3]
+            w(f"    c{k} += v; c{3+k} -= v; c{k-3} -= (v << 1);")
+
+    # 5. P1: -2*c[0..4], -c[3..7], +c[6..8], +2*c[0..1]
+    for k in range(5):
+        w(f"    v = {expr3(k, A[1], B[1])};")
+        if k < 3:
+            w(f"    c{k} -= (v << 1); c{3+k} -= v; c{6+k} += v;")
+        else:
+            w(f"    c{k} -= (v << 1); c{3+k} -= v; c{k-3} += (v << 1);")
+
+    # 6. P2: -2*c[0..4], +2*c[3..7], -c[6..8], -2*c[0..1]
+    for k in range(5):
+        w(f"    v = {expr3(k, A[2], B[2])};")
+        if k < 3:
+            w(f"    c{k} -= (v << 1); c{3+k} += (v << 1); c{6+k} -= v;")
+        else:
+            w(f"    c{k} -= (v << 1); c{3+k} += (v << 1); c{k-3} -= (v << 1);")
+
+    # Carry-propagate c0..c8
+    w(f"    t0 = (uint64_t)c0 & 0x{M:x}ULL; v = c0 >> 58;")
+    w(f"    v += c1; t1 = (uint64_t)v & 0x{M:x}ULL; v >>= 58;")
+    w(f"    v += c2; r->n[2] = (uint64_t)v & 0x{M:x}ULL; v >>= 58;")
+    w(f"    v += c3; r->n[3] = (uint64_t)v & 0x{M:x}ULL; v >>= 58;")
+    w(f"    v += c4; r->n[4] = (uint64_t)v & 0x{M:x}ULL; v >>= 58;")
+    w(f"    v += c5; r->n[5] = (uint64_t)v & 0x{M:x}ULL; v >>= 58;")
+    w(f"    v += c6; r->n[6] = (uint64_t)v & 0x{M:x}ULL; v >>= 58;")
+    w(f"    v += c7; r->n[7] = (uint64_t)v & 0x{M:x}ULL; v >>= 58;")
+    w(f"    v += c8; r->n[8] = (uint64_t)v & 0x{TOPM:x}ULL; v >>= 57;")
+    w(f"    v += t0; r->n[0] = (uint64_t)v & 0x{M:x}ULL; v >>= 58;")
+    w("    r->n[1] = t1 + (uint64_t)v;")
+    return "\n".join(decls + body)
+
+
 def emit_field_mul_header(name, lay, lay32, p):
     K = p.bit_length()
     c = 2**K - p
@@ -419,6 +710,55 @@ def emit_field_mul_header(name, lay, lay32, p):
     sqr_inner_body = "    satp_fe_sqr_body(r, a);"
     sqr_low_block = []
     sqr_n_body = sqr_n_loop
+    if name == "satp521d1":
+        mul_low_body = emit_mul_low_521(lay, K, c, fold)
+        sqr_low_body = emit_sqr_low_521(lay, K, c, fold)
+        k3_mul_mag8 = emit_karatsuba3_521(sqr=False, mag8=True)
+        k3_mul_low = emit_karatsuba3_521(sqr=False, mag8=False)
+        k3_sqr_mag8 = emit_karatsuba3_521(sqr=True, mag8=True)
+        sqr_low_block = [
+            "#define SATP_FE_HAS_MUL_LOW 1",
+            "#define SATP_FE_HAS_SQR_LOW 1",
+            "#if defined(SECP256K1_INT128_NATIVE)",
+            "static void satp_fe_mul_inner(secp256k1_fe *r, const secp256k1_fe *a, const secp256k1_fe * SECP256K1_RESTRICT b) {",
+            k3_mul_mag8,
+            "}",
+            "",
+            "SECP256K1_FORCE_INLINE static void satp_fe_sqr_body(secp256k1_fe *r, const secp256k1_fe *a) {",
+            k3_sqr_mag8,
+            "}",
+            "",
+            "static void satp_fe_mul_low_inner(secp256k1_fe *r, const secp256k1_fe *a, const secp256k1_fe * SECP256K1_RESTRICT b) {",
+            k3_mul_low,
+            "}",
+            "",
+            "SECP256K1_FORCE_INLINE static void satp_fe_sqr_low_body(secp256k1_fe *r, const secp256k1_fe *a) {",
+            sqr_low_body,
+            "}",
+            "#else",
+            "static void satp_fe_mul_inner(secp256k1_fe *r, const secp256k1_fe *a, const secp256k1_fe * SECP256K1_RESTRICT b) {",
+            mul_body,
+            "}",
+            "",
+            "SECP256K1_FORCE_INLINE static void satp_fe_sqr_body(secp256k1_fe *r, const secp256k1_fe *a) {",
+            sqr_body,
+            "}",
+            "",
+            "static void satp_fe_mul_low_inner(secp256k1_fe *r, const secp256k1_fe *a, const secp256k1_fe * SECP256K1_RESTRICT b) {",
+            mul_low_body,
+            "}",
+            "",
+            "SECP256K1_FORCE_INLINE static void satp_fe_sqr_low_body(secp256k1_fe *r, const secp256k1_fe *a) {",
+            sqr_low_body,
+            "}",
+            "#endif",
+            "",
+            "static void satp_fe_sqr_low_inner(secp256k1_fe *r, const secp256k1_fe *a) {",
+            "    satp_fe_sqr_low_body(r, a);",
+            "}",
+            "",
+        ]
+        sqr_n_body = "    int i;\n    for (i = 0; i < n; i++) {\n        satp_fe_sqr_low_body(r, r);\n    }"
     low32_block = []
     sqr_n32_call = "        satp_fe_sqr_inner(&t, &t);"
     o = ["/* Generated by tools/gen_curve.py. Do not edit. */",
@@ -447,7 +787,11 @@ def emit_field_mul_header(name, lay, lay32, p):
          "}",
          "",
          "#else",
-         "",
+         ""] + (sqr_low_block + [
+         "static void satp_fe_sqr_inner(secp256k1_fe *r, const secp256k1_fe *a) {",
+         sqr_inner_body,
+         "}",
+         ""] if name == "satp521d1" else [
          "static void satp_fe_mul_inner(secp256k1_fe *r, const secp256k1_fe *a, const secp256k1_fe * SECP256K1_RESTRICT b) {",
          mul_body,
          "}",
@@ -459,7 +803,7 @@ def emit_field_mul_header(name, lay, lay32, p):
          "static void satp_fe_sqr_inner(secp256k1_fe *r, const secp256k1_fe *a) {",
          sqr_inner_body,
          "}",
-         ""] + sqr_low_block + [
+         ""]) + [
          "static void satp_fe_sqr_n_inner(secp256k1_fe *r, int n) {",
          sqr_n_body,
          "}",

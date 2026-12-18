@@ -439,6 +439,30 @@ SECP256K1_INLINE static void satp_fe_impl_double_x_t(secp256k1_fe *rx, secp256k1
     satp_fe_impl_store_par_reduce(rx, x);
 }
 
+/* Fused Z3 = parallel_reduce(((yz + 4*p - s - zz) / 2)) for fresh sqr inputs
+ * (limbs <= M+256, top <= TOPM+SATP_FE_FRESH_TOP_EXCESS), leaving mag 1. */
+SECP256K1_INLINE static void satp_fe_impl_double_z3(secp256k1_fe *r, const secp256k1_fe *yz, const secp256k1_fe *s, const secp256k1_fe *zz) {
+    uint64_t t[SATP_FE_N];
+    uint64_t mask, pm, cur;
+    t[0] = yz->n[0] + (4 * satp_fe_p[0] - s->n[0] - zz->n[0]);
+#define SATP_OP(i) t[i] = yz->n[i] + (4 * SATP_FE_M - s->n[i] - zz->n[i])
+    SATP_FE_MID(SATP_OP);
+#undef SATP_OP
+    t[SATP_FE_N - 1] = yz->n[SATP_FE_N - 1] + (4 * SATP_FE_TOPM - s->n[SATP_FE_N - 1] - zz->n[SATP_FE_N - 1]);
+    mask = -(t[0] & 1);
+    pm = SATP_FE_M & mask;
+    cur = t[0] + (satp_fe_p[0] & mask);
+#define SATP_STEP(i) do { uint64_t _nxt = t[i] + pm; t[(i) - 1] = (cur >> 1) + ((_nxt & 1) << (SATP_FE_R - 1)); cur = _nxt; } while (0)
+    SATP_FE_MID(SATP_STEP);
+#undef SATP_STEP
+    {
+        uint64_t nxt = t[SATP_FE_N - 1] + (SATP_FE_TOPM & mask);
+        t[SATP_FE_N - 2] = (cur >> 1) + ((nxt & 1) << (SATP_FE_R - 1));
+        t[SATP_FE_N - 1] = nxt >> 1;
+    }
+    satp_fe_impl_store_par_reduce(r, t);
+}
+
 /* Fused addition step for fresh i2=I^2, t=U1*H^2, h3=H^3 (limbs <= M+256, top <= TOPM+SATP_FE_FRESH_TOP_EXCESS):
  *   rx = parallel_reduce(i2 + 4*p - 2*t - h3)  (limbs <= M+17, top <= TOPM+16, mag 1)
  *   t  = i2 + 6*p - 3*t - h3                   (limbs <= 7*M+256, mag <= 4; equals X3 - T mod p). */
@@ -498,15 +522,32 @@ static void secp256k1_fe_impl_sqr(secp256k1_fe *r, const secp256k1_fe *a) {
     satp_fe_sqr_inner(r, a);
 }
 
+#if defined(__has_feature)
+#  if __has_feature(memory_sanitizer)
+#    define SATP_FE_MSAN_ENABLED 1
+#  endif
+#endif
+
+SECP256K1_INLINE static uint64_t satp_fe_ct_mask(int flag) {
+#if defined(SECP256K1_WIDEMUL_INT128) && (defined(__GNUC__) || defined(__clang__)) && !defined(_MSC_VER) && !defined(SATP_FE_MSAN_ENABLED)
+    uint64_t f = (uint64_t)flag;
+    __asm__ __volatile__("" : "+r"(f));
+    return f + ~((uint64_t)0);
+#else
+    volatile int vflag = flag;
+    return vflag + ~((uint64_t)0);
+#endif
+}
+
 SECP256K1_INLINE static void secp256k1_fe_impl_cmov(secp256k1_fe *r, const secp256k1_fe *a, int flag) {
     uint64_t mask0, mask1;
-    volatile int vflag = flag;
-    int i;
     VERIFY_CHECK(flag == 0 || flag == 1);
     SECP256K1_CHECKMEM_CHECK_VERIFY(r->n, sizeof(r->n));
-    mask0 = vflag + ~((uint64_t)0);
+    mask0 = satp_fe_ct_mask(flag);
     mask1 = ~mask0;
-    for (i = 0; i < SATP_FE_N; i++) r->n[i] = (r->n[i] & mask0) | (a->n[i] & mask1);
+#define SATP_OP(i) r->n[i] = (r->n[i] & mask0) | (a->n[i] & mask1)
+    SATP_FE_ALL(SATP_OP);
+#undef SATP_OP
 }
 
 static SECP256K1_INLINE void secp256k1_fe_impl_half(secp256k1_fe *r) {
@@ -525,11 +566,10 @@ static SECP256K1_INLINE void secp256k1_fe_impl_half(secp256k1_fe *r) {
 
 static SECP256K1_INLINE void secp256k1_fe_storage_cmov(secp256k1_fe_storage *r, const secp256k1_fe_storage *a, int flag) {
     uint64_t mask0, mask1;
-    volatile int vflag = flag;
     int i;
     VERIFY_CHECK(flag == 0 || flag == 1);
     SECP256K1_CHECKMEM_CHECK_VERIFY(r->n, sizeof(r->n));
-    mask0 = vflag + ~((uint64_t)0);
+    mask0 = satp_fe_ct_mask(flag);
     mask1 = ~mask0;
     for (i = 0; i < SATP_FE_WORDS; i++) r->n[i] = (r->n[i] & mask0) | (a->n[i] & mask1);
 }
