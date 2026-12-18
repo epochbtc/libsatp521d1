@@ -507,16 +507,19 @@ static void ex_test_ecdh(const BK_CONTEXT *ctx, const secp256k1_ge *group) {
     int a, b;
     for (a = 1; a < EXHAUSTIVE_TEST_ORDER; a++) {
         for (b = 1; b < EXHAUSTIVE_TEST_ORDER; b++) {
-            unsigned char ska[BK_L], skb[BK_L], out1[32], out2[32];
+            unsigned char ska[BK_L], skb[BK_L], out1[64], out2[64];
             BK_PUBKEY pka, pkb;
             secp256k1_ge ga = group[a], gb = group[b];
+            /* 32 bytes from SHA-256 curves, 64 from SHA-512 ones. */
+            memset(out1, 0, sizeof(out1));
+            memset(out2, 0, sizeof(out2));
             ex_scalar_bytes(ska, a);
             ex_scalar_bytes(skb, b);
             secp256k1_pubkey_save(&pka, &ga);
             secp256k1_pubkey_save(&pkb, &gb);
             CHECK_EX(BK_FN(ecdh)(ctx, out1, &pkb, ska, NULL, NULL) == 1, "ex ecdh 1", a * EXHAUSTIVE_TEST_ORDER + b);
             CHECK_EX(BK_FN(ecdh)(ctx, out2, &pka, skb, NULL, NULL) == 1, "ex ecdh 2", a * EXHAUSTIVE_TEST_ORDER + b);
-            CHECK_EX(memcmp(out1, out2, 32) == 0, "ex ecdh sym", a * EXHAUSTIVE_TEST_ORDER + b);
+            CHECK_EX(memcmp(out1, out2, sizeof(out1)) == 0, "ex ecdh sym", a * EXHAUSTIVE_TEST_ORDER + b);
         }
     }
 }

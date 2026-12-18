@@ -793,10 +793,12 @@ static void test_exhaustive_modules(const BK_CONTEXT *ctx, const secp256k1_scala
 
 #ifdef ENABLE_MODULE_ECDH
                 {
-                    unsigned char s1[32], s2[32];
+                    unsigned char s1[64], s2[64];
+                    memset(s1, 0, sizeof(s1));
+                    memset(s2, 0, sizeof(s2));
                     CHECK_EX(BK_FN(ecdh)(ctx, s1, &pkj, ski, NULL, NULL) == 1, "ex pair ecdh1", i * 10 + j);
                     CHECK_EX(BK_FN(ecdh)(ctx, s2, &pki, skj, NULL, NULL) == 1, "ex pair ecdh2", i * 10 + j);
-                    CHECK_EX(memcmp(s1, s2, 32) == 0, "ex pair ecdh eq", i * 10 + j);
+                    CHECK_EX(memcmp(s1, s2, sizeof(s1)) == 0, "ex pair ecdh eq", i * 10 + j);
                 }
 #endif
 
