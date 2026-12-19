@@ -1,7 +1,8 @@
 # Developing libsatp521d1
 
 libsatp521d1 is libsecp256k1's API for the curve satp521d1
-(`y^2 = x^3 - 3x + 167884` over `2^521 - 1`, `L = 66` bytes, SHA-512),
+(`y^2 = x^3 - 3x + 167884` over `2^521 - 1`, `L = 66` bytes; tagged
+SHA-256 for Schnorr, MuSig2 and Silent Payments, SHA-512 for ECDSA and ECDH),
 specified in [satp521d1.md](satp521d1.md). `secp256k1/` holds the upstream
 libsecp256k1 files the build uses (base commit `813a75e`, unmodified; see
 [UPSTREAM.md](UPSTREAM.md)) for hashing and utilities and for comparison.
@@ -40,7 +41,7 @@ benchmark, see [BENCHMARKING.md](BENCHMARKING.md).
 | Path | What |
 |------|------|
 | `src/satp521d1.c`, `src/precomputed_ecmult*_satp521d1.c` | The library translation unit and its precomputed generator and comb tables (hidden visibility via `SECP256K1_LOCAL_VAR`, all internal functions static) |
-| `src/satp521d1_impl.h`, `src/curve.h`, `src/eckey_impl.h`, `src/ecdsa_impl.h`, `src/hash512*.h`, `src/scratch*.h` | Core library, curve selection, key serialization, ECDSA, SHA-512 / HMAC-SHA512 / RFC 6979, and scratch allocator |
+| `src/satp521d1_impl.h`, `src/curve.h`, `src/eckey_impl.h`, `src/ecdsa_impl.h`, `src/hash512*.h`, `src/scratch*.h` | Core library, curve selection, key serialization, ECDSA, `hash_wide` (tagged SHA-256), SHA-512 / HMAC-SHA512 / RFC 6979, and scratch allocator |
 | `src/modules/{ecdh,recovery,extrakeys,schnorrsig,musig,silentpayments}/` | Optional modules matching upstream `libsecp256k1` |
 | `src/field_nxr*.h` | Generic 64-bit radix-2^R field with N limbs: 9x58 for satp521d1, and 5x52 for checking against secp256k1 |
 | `src/field_nxr32*.h` | Portable 32-bit (`SECP256K1_WIDEMUL_INT64`) field fallback: 21x25 for satp521d1, 10x26 for secp256k1 |

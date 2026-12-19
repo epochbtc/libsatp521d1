@@ -3,7 +3,7 @@ Silent Payments for satp521d1
 
 The `silentpayments` module (`include/satp521d1_silentpayments.h`) adapts
 upstream libsecp256k1's BIP 352 Silent Payments implementation to satp521d1
-(`L = 66`, SHA-512).
+(`L = 66`, BIP340 tagged SHA-256 hashes).
 
 ## Full `(x, y)` public keys
 
@@ -24,12 +24,12 @@ keys:
 
 ## Domain-separated scalar hashing
 
-All scalar hashes use paired tagged SHA-512 hashes (matching
+All scalar hashes use three BIP340 tagged SHA-256 hashes (matching
 `bip-bk-schnorr`): take the first `L` bytes of
-`TaggedSHA512(tag "/0", msg) || TaggedSHA512(tag "/1", msg)`, clear bits 7 to
-1 of byte 0 (so the integer lies in `[0, 2^521)`), and reject `0` or values
-`>= n` (same rejection rule as BIP 352, adapted to full xy keys and `L`-byte
-paired tagged hashes; rejection probability `< 2^-260`):
+`TaggedSHA256(tag "/0", msg) || TaggedSHA256(tag "/1", msg) || TaggedSHA256(tag "/2", msg)`,
+clear bits 7 to 1 of byte 0 (so the integer lies in `[0, 2^521)`), and
+reject `0` or values `>= n` (same rejection rule as BIP 352, adapted to full
+xy keys and `L`-byte hashes; rejection probability `< 2^-260`):
 
 - **Inputs hash**: base tag `SATP_NAME "/SilentPayments/Inputs"`, message
   `outpoint_smallest36 || ser_compressed(A_sum)`.

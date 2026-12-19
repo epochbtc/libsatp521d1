@@ -8,22 +8,23 @@ module (`include/satp521d1_musig.h`).
 
 Because satp521d1 uses full `(x, y)` public keys and `bip-bk-schnorr`
 signatures (66-byte compressed points carrying y-parity in bit 7 of byte 0)
-rather than BIP 340 x-only keys, and SHA-512 rather than SHA-256:
+rather than BIP 340 x-only keys, and 66-byte scalars:
 
 - `satp521d1_musig_pubkey_agg` outputs a full `satp521d1_pubkey` (no even-y negation).
 - Only plain EC tweaking (`satp521d1_musig_pubkey_ec_tweak_add`) is provided; there
   is no x-only tweaking.
 - Neither the aggregate key nor the final nonce `R` is ever negated for y-parity.
-- `KeyAgg list` uses tagged SHA-512 with `"SATP521D1/KeyAgg list"`,
-  producing a 64-byte `pks_hash`.
+- `KeyAgg list` uses BIP340 tagged SHA-256 with `"SATP521D1/KeyAgg list"`,
+  producing a 32-byte `pks_hash`, as in BIP 327.
 - All scalar hashes (`KeyAgg coefficient`, `MuSig/nonce`, `MuSig/noncecoef`,
-  `challenge`) use paired tagged SHA-512 hashes (first `L` bytes of
-  `TaggedSHA512(tag "/0", msg) || TaggedSHA512(tag "/1", msg)`), the base
-  tags `SATP521D1/...`, and masking to 521 bits (bits 7 to 1 of byte 0
-  cleared) before reduction modulo `n`, matching `bip-bk-schnorr`.
-- `MuSig/aux` uses paired tagged SHA-512 hashes (`"SATP521D1/MuSig/aux/0"`,
-  `"SATP521D1/MuSig/aux/1"`) to produce an `L`-byte mask that is XORed with
-  the secret key (no masking or mod-`n` reduction).
+  `challenge`) use three BIP340 tagged SHA-256 hashes (first `L` bytes of
+  `TaggedSHA256(tag "/0", msg) || TaggedSHA256(tag "/1", msg) ||
+  TaggedSHA256(tag "/2", msg)`), the base tags `SATP521D1/...`, and masking
+  to 521 bits (bits 7 to 1 of byte 0 cleared) before reduction modulo `n`,
+  matching `bip-bk-schnorr`.
+- `MuSig/aux` uses the same three tagged SHA-256 hashes
+  (`"SATP521D1/MuSig/aux/0"`, `"/1"` and `"/2"`) to produce an `L`-byte mask
+  that is XORed with the secret key (no masking or mod-`n` reduction).
 - `satp521d1_musig_nonce_gen` takes 66 bytes of session randomness
   (`session_secrand66`) so nonce entropy matches the curve width even when no
   `seckey` is supplied.
@@ -37,11 +38,12 @@ Let `L = 66` and `NAME = "SATP521D1"`, let `ser(P)` be
 the `L`-byte compressed point encoding (y-parity in bit 7 of byte 0), let
 `ser_ext(P)` be `0x00^L` if `P` is infinity and `ser(P)` otherwise, let
 `hash_wide(tag, msg)` be the first `L` bytes of
-`TaggedSHA512(tag "/0", msg) || TaggedSHA512(tag "/1", msg)`, and let
+`TaggedSHA256(tag "/0", msg) || TaggedSHA256(tag "/1", msg) || TaggedSHA256(tag "/2", msg)`
+(BIP340 tagged SHA-256), and let
 `hash_to_scalar(tag, msg)` take `hash_wide(tag, msg)`, clear bits 7 to 1 of
 byte 0 (`buf[0] &= 0x01`), and reduce modulo `n`.
 
-- `pks_hash` (64 bytes): `TaggedSHA512(NAME "/KeyAgg list", ser(P_0) || ... || ser(P_{m-1}))`.
+- `pks_hash` (32 bytes): `TaggedSHA256(NAME "/KeyAgg list", ser(P_0) || ... || ser(P_{m-1}))`.
 - `second_pk`: the first `P_j` in `P_1, ..., P_{m-1}` with `ser(P_j) != ser(P_0)`,
   or none (infinity) if all keys are equal.
 - `KeyAggCoef(pks_hash, P)`: `1` if `P == second_pk`, otherwise

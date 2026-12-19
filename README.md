@@ -62,11 +62,12 @@ implementation here are new.
 | Schnorr signature | 132 |
 | ECDSA message digest | 64 |
 
-satp521d1 uses SHA-512 for its tagged hashes, RFC 6979 nonces
-(HMAC-SHA512), ECDH and the MuSig key-list hash. ECDSA signs a 64-byte digest
-without truncation. Schnorr signatures follow `bip-bk-schnorr` with full
-public keys (no x-only keys); nonces and challenges take 521 bits from two
-SHA-512 outputs.
+Schnorr signatures follow `bip-bk-schnorr` with full public keys (no x-only
+keys) and BIP340 tagged SHA-256 hashes; nonces and challenges take 521 bits
+from the first 66 bytes of three tagged SHA-256 outputs. MuSig2 and Silent
+Payments use the same tagged SHA-256 hashes. ECDSA signs a 64-byte digest
+without truncation, with RFC 6979 nonces over HMAC-SHA512; ECDH hashes with
+SHA-512.
 
 ## Building and testing
 
