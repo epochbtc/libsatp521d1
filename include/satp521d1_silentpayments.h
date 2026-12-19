@@ -21,10 +21,10 @@ extern "C" {
  *    - Generated outputs and scanned transaction outputs are full
  *      satp521d1_pubkey values.
  *    - Prevouts summaries accept a single array of satp521d1_pubkey pointers.
- *    - Domain-separated scalar hashes use paired tagged SHA-512 hashes
- *      (first 66 bytes of tag "/0" || tag "/1", bits 7 to 1 of byte 0 cleared,
- *      rejected if 0 or >= group order; rejection probability < 2^-260) under
- *      base tags:
+ *    - Domain-separated scalar hashes use BIP340 tagged SHA-256 hashes
+ *      (first 66 bytes of tag "/0" || tag "/1" || tag "/2", bits 7 to 1 of
+ *      byte 0 cleared, rejected if 0 or >= group order; rejection
+ *      probability < 2^-260) under base tags:
  *        "SATP521D1/SilentPayments/Inputs"
  *        "SATP521D1/SilentPayments/SharedSecret"
  *        "SATP521D1/SilentPayments/Label"

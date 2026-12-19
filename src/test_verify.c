@@ -40,9 +40,9 @@ static void tv_ecdsa_msg_one(unsigned char *mbytes, secp256k1_scalar *m) {
 #endif
 }
 
-/* Whether the SHA-256 compression callback was used where a SHA-256 curve
- * uses it for hashing (SHA-512 curves leave it to blinding only). */
-#define TV_SHA256_USED(cnt) ((cnt) == 0)
+/* Whether the SHA-256 compression callback was used: the Schnorr, MuSig2
+ * and Silent Payments hashes are tagged SHA-256, so they must go through it. */
+#define TV_SHA256_USED(cnt) ((cnt) > 0)
 
 /* out = H(data) with the curve's hash (TV_HASH_BYTES bytes). */
 static void tv_hash(const SATP_CONTEXT *ctx, unsigned char *out, const unsigned char *data, size_t len) {
@@ -119,6 +119,48 @@ static void test_hash_wide(void) {
         }
 
     }
+
+    /* Known answer computed with hashlib alone (tools/gen_sigdata.py), not
+     * through reference.py's hash_wide. */
+    {
+        static const unsigned char tag[] = "SATP521D1/challenge";
+        unsigned char out[SATP_L];
+        const unsigned char *piece = td_hash_wide_kat_msg;
+        size_t len = sizeof(td_hash_wide_kat_msg);
+        satp_hash_wide(hash_ctx, out, tag, sizeof(tag) - 1, &piece, &len, 1);
+        CHECK_T(memcmp(out, td_hash_wide_kat, SATP_L) == 0, "hash_wide hashlib known answer", 0);
+#ifdef ENABLE_MODULE_SCHNORRSIG
+        memset(out, 0, sizeof(out));
+        satp_hash_wide_midstate(hash_ctx, out, satp_midstate_challenge, &piece, &len, 1);
+        CHECK_T(memcmp(out, td_hash_wide_kat, SATP_L) == 0, "hash_wide midstate known answer", 0);
+#endif
+    }
+
+#ifdef ENABLE_MODULE_SCHNORRSIG
+    /* The generated Schnorr midstates equal the state after each piece's
+     * tag block. */
+    {
+        static const unsigned char *const tags[3] = {
+            (const unsigned char *)"SATP521D1/aux",
+            (const unsigned char *)"SATP521D1/nonce",
+            (const unsigned char *)"SATP521D1/challenge"
+        };
+        const uint32_t (*const mids[3])[8] = {
+            satp_midstate_aux, satp_midstate_nonce, satp_midstate_challenge
+        };
+        int t, j, w;
+        for (t = 0; t < 3; t++) {
+            for (j = 0; j < SATP_HASH_WIDE_PIECES; j++) {
+                secp256k1_sha256 sha;
+                satp_sha256_init_tagged_piece(hash_ctx, &sha, tags[t], strlen((const char *)tags[t]), (unsigned char)('0' + j));
+                CHECK_T(sha.bytes == 64, "hash_wide tag block length", t * 3 + j);
+                for (w = 0; w < 8; w++) {
+                    CHECK_T(sha.s[w] == mids[t][j][w], "hash_wide midstate", t * 3 + j);
+                }
+            }
+        }
+    }
+#endif
 }
 
 static int gej_is_ge(secp256k1_gej *a, const secp256k1_ge *b) {
@@ -1092,7 +1134,7 @@ static void test_context_api(void) {
     CHECK_T(ecount == 0 && test_sha256_count > 0, "custom sha256 selftest ran", 0);
     test_sha256_count = 0;
     CHECK_T(TV_TAGGED_HASH(ctx, h1, (const unsigned char *)"tag", 3, (const unsigned char *)"msg", 3) == 1, "tagged_hash custom", 0);
-    /* SHA-512 curves: the SHA-256 callback is used only for blinding. */
+    /* tagged_sha512 and ECDSA use SHA-512: the SHA-256 callback is not used. */
     CHECK_T(test_sha256_count == 0, "custom sha256 not used in tagged_sha512", 0);
     test_sha256_count = 0;
     CHECK_T(SATP_FN(ecdsa_sign)(ctx, &sig2, msg, sk, NULL, NULL) == 1, "ecdsa_sign custom sha256", 0);
@@ -2432,11 +2474,11 @@ static void test_schnorrsig_api(void) {
     SATP_FN(context_set_sha256_compression)(ctx, test_sha256_counting_compression);
     test_sha256_count = 0;
     CHECK_T(SATP_FN(schnorrsig_sign32)(ctx, sig, td_sign_msgs + td_sign[1].msgoff, &kp, td_sign[1].aux) == 1, "custom sha256 sign32", 0);
-    /* SHA-512 curves: Schnorr hashes do not go through the SHA-256 callback. */
-    CHECK_T(test_sha256_count == 0 && memcmp(sig, td_sign[1].sig, 2 * SATP_L) == 0, "custom sha256 unused by sign32, exact", 0);
+    /* Schnorr hashes are tagged SHA-256: they go through the callback. */
+    CHECK_T(test_sha256_count > 0 && memcmp(sig, td_sign[1].sig, 2 * SATP_L) == 0, "custom sha256 used by sign32, exact", 0);
     test_sha256_count = 0;
     CHECK_T(SATP_FN(schnorrsig_verify)(ctx, sig, td_sign_msgs + td_sign[1].msgoff, 32, &pk) == 1, "custom sha256 verify", 0);
-    CHECK_T(test_sha256_count == 0, "custom sha256 unused by verify", 0);
+    CHECK_T(test_sha256_count > 0, "custom sha256 used by verify", 0);
     SATP_FN(context_set_sha256_compression)(ctx, NULL);
 
     /* Direct check of satp_schnorr_verify_2d (including the e == 0 edge case)
@@ -4648,7 +4690,8 @@ static void test_satp521d1(void) {
         CHECK_T(seen0r == 3 && seen1r == 3, "rfc6979 nonce top bits vary", seen0r * 4 + seen1r);
     }
 
-    /* hash_wide gives 66 bytes from two SHA-512 outputs: byte 64 must vary. */
+    /* hash_wide gives 66 bytes from three SHA-256 outputs: byte 64 (the
+     * third piece) must vary. */
     {
         const secp256k1_hash_ctx *hash_ctx = secp256k1_get_hash_context(ctx);
         unsigned char out[SATP_L], m[1];
@@ -4660,7 +4703,7 @@ static void test_satp521d1(void) {
             satp_hash_wide(hash_ctx, out, (const unsigned char *)"t", 1, &piece, &plen, 1);
             seen |= 1 << (out[64] & 1);
         }
-        CHECK_T(seen == 3, "hash_wide second piece used", seen);
+        CHECK_T(seen == 3, "hash_wide third piece used", seen);
     }
 
     SATP_FN(context_destroy)(ctx);

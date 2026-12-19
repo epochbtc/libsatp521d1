@@ -25,63 +25,12 @@ static const unsigned char satp_schnorr_aux_tag[] = SATP_NAME "/aux";
 static const unsigned char satp_schnorr_nonce_algo[] = SATP_NAME "/nonce";
 static const unsigned char schnorrsig_extraparams_magic[4] = SATP_SCHNORRSIG_EXTRAPARAMS_MAGIC_INIT;
 
-/* Precomputed SHA-512 midstates after hashing the 128-byte tag block
- * SHA512(tag) || SHA512(tag) for satp521d1's fixed Schnorr tags. */
-static const uint64_t satp_midstate_aux_0[8] = {
-    0xd9a50ead6935e1b1ULL, 0xf911c1af53d2cbc6ULL, 0x3dc83d34805f81bcULL, 0x0ce7956c592ffcd5ULL,
-    0x7a2e0fb8adff042dULL, 0x10071bf771483621ULL, 0xacb5a8ed6e2f4218ULL, 0x70173939c4d34218ULL
-};
-static const uint64_t satp_midstate_aux_1[8] = {
-    0x5e6000de9a28ef0bULL, 0xfcac3cc201b10561ULL, 0x2f78d4153cf1bbdaULL, 0x197d75acf9dcd1b2ULL,
-    0x3a2fa1e876de05c0ULL, 0x38f93c769f47ee56ULL, 0x922952c2c0bab492ULL, 0x6050a7eba58919c6ULL
-};
-static const uint64_t satp_midstate_nonce_0[8] = {
-    0xff0195c57e08b494ULL, 0xd8261cb67daf1321ULL, 0x14a6e65709b25609ULL, 0x21a6787a437d758eULL,
-    0x3cf50bf2789cdd1eULL, 0x5a6acfa1d6be93abULL, 0x57036b48a8d7bd9aULL, 0x6c5e8322d974020fULL
-};
-static const uint64_t satp_midstate_nonce_1[8] = {
-    0x7524735eeba83aacULL, 0xde2164e1c96ff821ULL, 0x43444eb3171c5febULL, 0x168194a81baa5658ULL,
-    0x4e5c56e6ffa43ac0ULL, 0x44751032158a590dULL, 0xf21f3ad16abfbbbaULL, 0xe7bf77ec3ddacddcULL
-};
-static const uint64_t satp_midstate_challenge_0[8] = {
-    0xd067081074cc76a0ULL, 0x9d68d940806acd53ULL, 0xa6b3446dcd983eb2ULL, 0x444dfc41b1d67512ULL,
-    0x4111707546e4215cULL, 0x709b541385782564ULL, 0x52ae185a75b67eeeULL, 0x77f1301a8e088aafULL
-};
-static const uint64_t satp_midstate_challenge_1[8] = {
-    0xc1ace59584e43ba4ULL, 0x4f0d8d7d944af1daULL, 0x9dc7946610daf8d1ULL, 0x1990a41e09fdd4e9ULL,
-    0x262551a48e0e5a01ULL, 0x3f997c729c1877e8ULL, 0xd0f2403f834a5095ULL, 0x9d6dae785ac5b83eULL
-};
-
-static void satp_hash_wide_midstate(
-    unsigned char *out,
-    const uint64_t mid0[8],
-    const uint64_t mid1[8],
-    const unsigned char *const *piece,
-    const size_t *piecelen,
-    size_t n
-) {
-    satp_sha512 sha;
-    unsigned char h1[64];
-    size_t i;
-
-    STATIC_ASSERT(SATP_L > 64 && SATP_L <= 128);
-
-    satp_sha512_initialize_midstate(&sha, 128, mid0);
-    for (i = 0; i < n; i++) {
-        satp_sha512_write(&sha, piece[i], piecelen[i]);
-    }
-    satp_sha512_finalize(&sha, out);
-
-    satp_sha512_initialize_midstate(&sha, 128, mid1);
-    for (i = 0; i < n; i++) {
-        satp_sha512_write(&sha, piece[i], piecelen[i]);
-    }
-    satp_sha512_finalize(&sha, h1);
-    memcpy(out + 64, h1, SATP_L - 64);
-
-    satp_sha512_clear(&sha);
-    secp256k1_memclear_explicit(h1, sizeof(h1));
-}
+/* Precomputed SHA-256 midstates after the 64-byte tag block
+ * SHA256(t) || SHA256(t) for t = SATP_NAME "/<tag>/0", "/1" and "/2", one
+ * per hash_wide piece (written by tools/gen_curve.py into the curve header). */
+static const uint32_t satp_midstate_aux[SATP_HASH_WIDE_PIECES][8] = SATP_SCHNORR_MIDSTATE_AUX;
+static const uint32_t satp_midstate_nonce[SATP_HASH_WIDE_PIECES][8] = SATP_SCHNORR_MIDSTATE_NONCE;
+static const uint32_t satp_midstate_challenge[SATP_HASH_WIDE_PIECES][8] = SATP_SCHNORR_MIDSTATE_CHALLENGE;
 
 static int nonce_function_bkschnorr_impl(
     const secp256k1_hash_ctx *hash_ctx,
@@ -116,7 +65,7 @@ static int nonce_function_bkschnorr_impl(
     }
 
     aux_piece = (data != NULL) ? (const unsigned char *)data : zero_aux;
-    satp_hash_wide_midstate(mask, satp_midstate_aux_0, satp_midstate_aux_1, &aux_piece, &aux_len, 1);
+    satp_hash_wide_midstate(hash_ctx, mask, satp_midstate_aux, &aux_piece, &aux_len, 1);
     for (i = 0; i < SATP_L; i++) {
         masked_key[i] = (unsigned char)(key[i] ^ mask[i]);
     }
@@ -126,7 +75,7 @@ static int nonce_function_bkschnorr_impl(
     piece[2] = msg;        len[2] = msglen;
     if (algolen == sizeof(satp_schnorr_nonce_algo) - 1 &&
         memcmp(algo, satp_schnorr_nonce_algo, algolen) == 0) {
-        satp_hash_wide_midstate(nonce, satp_midstate_nonce_0, satp_midstate_nonce_1,
+        satp_hash_wide_midstate(hash_ctx, nonce, satp_midstate_nonce,
                                 piece, len, msglen ? 3 : 2);
     } else {
         satp_hash_wide(hash_ctx, nonce, algo, algolen, piece, len, msglen ? 3 : 2);
@@ -134,9 +83,9 @@ static int nonce_function_bkschnorr_impl(
     /* Mask to SATP_SC_BITS bits to match bip-bk-schnorr hash_to_scalar (the
      * top seven bits are cleared). The curve order satisfies
      * 2^SATP_SC_BITS - n < 2^260, so reducing mod n has statistical bias
-     * < 2^-260. All SATP_SC_BITS bits come from full hash outputs (two
-     * SHA-512 outputs), never from a hash shorter than the
-     * scalar. */
+     * < 2^-260. The SATP_SC_BITS bits come from three independent tagged
+     * SHA-256 outputs of the full input, never from a single hash shorter
+     * than the scalar. */
     nonce[0] &= SATP_TOP_BYTE_MASK;
 
     secp256k1_memclear_explicit(mask, sizeof(mask));
@@ -162,9 +111,9 @@ static int nonce_function_bkschnorr(
 
 const SATP_NONCE_FUNCTION_HARDENED SATP_FN(nonce_function_bkschnorr) = nonce_function_bkschnorr;
 
-/* hash_to_scalar("challenge", r || pk || msg): first L bytes of paired BIP340
- * tagged hashes (SATP_NAME "/challenge/0" and "/1"), masked to SATP_SC_BITS bits,
- * reduced mod n. */
+/* hash_to_scalar("challenge", r || pk || msg): first L bytes of three BIP340
+ * tagged SHA-256 hashes (SATP_NAME "/challenge/0", "/1" and "/2"), masked to
+ * SATP_SC_BITS bits, reduced mod n. */
 static void satp_schnorrsig_challenge(
     const secp256k1_hash_ctx *hash_ctx,
     secp256k1_scalar *e,
@@ -178,11 +127,10 @@ static void satp_schnorrsig_challenge(
     unsigned char buf[SATP_L];
 
     STATIC_ASSERT(SATP_SC_BITS == 8 * SATP_L - SATP_SPARE_BITS);
-    (void)hash_ctx;
     piece[0] = r;   len[0] = SATP_L;
     piece[1] = pk;  len[1] = SATP_L;
     piece[2] = msg; len[2] = msglen;
-    satp_hash_wide_midstate(buf, satp_midstate_challenge_0, satp_midstate_challenge_1,
+    satp_hash_wide_midstate(hash_ctx, buf, satp_midstate_challenge,
                             piece, len, msglen ? 3 : 2);
     buf[0] &= SATP_TOP_BYTE_MASK;
     secp256k1_scalar_set_bytes(e, buf, NULL);

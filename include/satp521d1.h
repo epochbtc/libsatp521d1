@@ -357,10 +357,11 @@ typedef void (*satp521d1_sha256_compression_function)(
  *  implementation. It is NOT meant for replacing SHA256 with a different hash
  *  function.
  *
- *  satp521d1 uses SHA-512 for its tagged hashes, Schnorr nonces and
- *  challenges, RFC 6979 and ECDH, and this callback does not affect any of
- *  them. SHA-256 is left only in the derivation of the signing context's
- *  blinding values (satp521d1_context_randomize).
+ *  satp521d1 uses SHA-256 (BIP340 tagged hashes) for the Schnorr nonces and
+ *  challenges, MuSig2 and Silent Payments, and in the derivation of the
+ *  signing context's blinding values (satp521d1_context_randomize); this
+ *  callback applies to all of them. ECDSA (RFC 6979 with HMAC-SHA512), ECDH
+ *  and satp521d1_tagged_sha512 use SHA-512 and are not affected.
  *
  *  Note: The provided function is tested against a set of known SHA256
  *  digests; invokes the context's illegal callback on any mismatch (which

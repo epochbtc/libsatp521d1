@@ -111,32 +111,43 @@ of a 521-bit value is at most `0x01`.
 
 ## 3. Hashes
 
-satp521d1 uses SHA-512 wherever libsecp256k1 (and libbkcurves' curves) use SHA-256.
+The Schnorr, MuSig2 and Silent Payments hashes are BIP340 tagged SHA-256
+hashes, as in `bip-bk-schnorr`, extended to 66-byte scalars. ECDSA and ECDH
+use SHA-512 (sections 4 and 6).
 
-- **Tagged hash**: `TaggedSHA512(tag, m) = SHA512(SHA512(tag) || SHA512(tag) || m)`.
-  The two tag hashes fill one 128-byte block, so a tag's midstate can be
-  precomputed.
-- **hash_wide(tag, m)**: the first 66 bytes of
-  `TaggedSHA512("SATP521D1/" tag "/0", m) || TaggedSHA512("SATP521D1/" tag "/1", m)`.
+- **Tagged hash**: `TaggedSHA256(tag, m) = SHA256(SHA256(tag) || SHA256(tag) || m)`
+  (BIP340). The two tag hashes fill one 64-byte block, so a tag's midstate
+  can be precomputed.
+- **hash_wide(tag, m)**: the first 66 bytes of `H_0 || H_1 || H_2`, where
+  `H_i = TaggedSHA256("SATP521D1/" tag "/" i, m)` and `i` is the ASCII digit
+  `0`, `1` or `2`.
 - **hash_to_scalar(tag, m)**: `hash_wide(tag, m)` with bits 7 to 1 of byte 0
   cleared (521 bits), reduced mod `n`. Since `2^521 - n < 2^260`, the bias is
   below `2^-260`. Callers that need a nonzero scalar treat 0 as failure.
+- **MuSig key list**: `TaggedSHA256("SATP521D1/KeyAgg list", pk_1 || ... ||
+  pk_u)`, 32 bytes.
 - **ECDH** (default hash): `SHA512(compressed shared point)`, 64 bytes.
-- **MuSig key list**: `TaggedSHA512("SATP521D1/KeyAgg list", pk_1 || ... ||
-  pk_u)`, 64 bytes.
+
+`hash_wide` uses three tagged hashes of the full input, not one hash
+stretched, so its 66 bytes are not a function of any single 256-bit value.
+The nonce argument in `bip-bk-schnorr` ("Why two tagged hashes") needs at
+least `bitlen(n) = 521` bits of output that an attacker cannot reach through
+a smaller intermediate; with 32-byte pieces that takes three.
 
 The tags used: `SATP521D1/aux`, `SATP521D1/nonce`, `SATP521D1/challenge`
 (Schnorr); `SATP521D1/KeyAgg list`, `SATP521D1/KeyAgg coefficient`,
 `SATP521D1/MuSig/aux`, `SATP521D1/MuSig/nonce`, `SATP521D1/MuSig/noncecoef`
 (MuSig2); `SATP521D1/SilentPayments/Inputs`,
-`SATP521D1/SilentPayments/SharedSecret`, `SATP521D1/SilentPayments/Label`.
-Each scalar-valued use goes through `hash_wide`, so the actual SHA-512 tags
-carry a further `/0` or `/1`.
+`SATP521D1/SilentPayments/SharedSecret`, `SATP521D1/SilentPayments/Label`
+(Silent Payments). Each scalar-valued use goes through `hash_wide`, so the
+actual SHA-256 tags carry a further `/0`, `/1` or `/2`; only `KeyAgg list`
+is used as a single tagged hash. The library keeps precomputed midstates for
+the nine Schnorr tags (`aux`, `nonce` and `challenge`, each with `/0`, `/1`
+and `/2`).
 
-The signing context's blinding of `G` multiplication still seeds its
-generator with HMAC-SHA256 (RFC 6979 construction), as upstream does. It is
-internal, its output never appears in a signature, and changing it gives no
-security benefit, so it was left alone.
+The signing context's blinding of `G` multiplication seeds its generator
+with HMAC-SHA256 (RFC 6979 construction), as upstream does. It is internal
+and its output never appears in a signature.
 
 ## 4. ECDSA
 
@@ -188,6 +199,11 @@ Verification: decode `P` and `R` (reject if either fails), reject `s >= n`,
 compute `e`, and accept if `sG - eP` is not infinity and encodes to the same
 66 bytes as `R`. Messages may have any length.
 
+`hash_wide` and `hash_to_scalar` are the tagged SHA-256 constructions of
+section 3, so every hash in a Schnorr signature is a BIP340 tagged SHA-256
+hash, as in `bip-bk-schnorr` for its other key types; only the number of
+pieces (three, for 66-byte scalars) differs.
+
 ## 6. Modules
 
 | Module | satp521d1 |
@@ -196,8 +212,8 @@ compute `e`, and accept if `sG - eP` is not infinity and encodes to the same
 | recovery | yes, 64-byte message |
 | extrakeys | yes (full keys; `keypair_tweak_add`) |
 | schnorrsig | yes (bip-bk-schnorr, section 5) |
-| musig | yes (MuSig2 with full keys; keyagg cache 398 bytes) |
-| silentpayments | yes |
+| musig | yes (MuSig2 with full keys, tagged SHA-256 hashes; keyagg cache 366 bytes) |
+| silentpayments | yes (tagged SHA-256 hashes) |
 | ellswift | no: the ElligatorSwift map in this tree assumes `a = 0` |
 
 ## 7. Test vectors
@@ -208,7 +224,9 @@ compute `e`, and accept if `sG - eP` is not infinity and encodes to the same
   recovery id) and 7 rejections.
 
 Both are written by `tools/gen_satp521d1_vectors.py` from `reference.py` and
-are compiled into `test_verify_521`.
+are compiled into `test_verify_521`. `tools/gen_sigdata.py` also writes one
+`hash_wide("challenge", m)` known answer computed with Python's `hashlib`
+directly, without `reference.py`.
 
 Multiples of `G` for checking an implementation (from the brief the curve was
 built to):

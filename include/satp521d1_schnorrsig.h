@@ -10,8 +10,8 @@ extern "C" {
 
 /** This module implements Schnorr signatures for satp521d1 as specified in
  *  bip-bk-schnorr (full xy public keys and nonces encoded in 66 bytes with
- *  y-parity in bit 7 of byte 0, and paired BIP340-style tagged SHA-512
- *  hashes).
+ *  y-parity in bit 7 of byte 0, and BIP340 tagged SHA-256 hashes, three per
+ *  66-byte scalar).
  */
 
 /** Serialized byte length of a satp521d1 Schnorr signature
@@ -56,15 +56,16 @@ typedef int (*satp521d1_nonce_function_hardened)(
 );
 
 /** An implementation of the nonce generation function as defined in
- *  bip-bk-schnorr for satp521d1 (using paired tagged SHA-512 hashes).
+ *  bip-bk-schnorr for satp521d1 (using BIP340 tagged SHA-256 hashes).
  *
  *  If a data pointer is passed, it is assumed to be a pointer to 32 bytes of
  *  auxiliary random data, masked with the first 66 bytes of
- *  TaggedSHA512("SATP521D1/aux/0", aux) || TaggedSHA512("SATP521D1/aux/1",
- *  aux).
+ *  TaggedSHA256("SATP521D1/aux/0", aux) || TaggedSHA256("SATP521D1/aux/1",
+ *  aux) || TaggedSHA256("SATP521D1/aux/2", aux).
  *  If the data pointer is NULL, 32 zero bytes are used as auxiliary random
  *  data. The nonce is derived as the first 66 bytes of
- *  TaggedSHA512(algo || "/0", m) || TaggedSHA512(algo || "/1", m) with bits
+ *  TaggedSHA256(algo || "/0", m) || TaggedSHA256(algo || "/1", m) ||
+ *  TaggedSHA256(algo || "/2", m) with bits
  *  7 to 1 of byte 0 cleared (521 bits), where m is the masked key, the
  *  compressed public key and the message. The algo argument must be non-NULL
  *  with algolen >= 1, otherwise the function fails and returns 0. To create

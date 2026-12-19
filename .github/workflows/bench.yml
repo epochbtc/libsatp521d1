@@ -1,0 +1,42 @@
+# Schnorr verification cost, satp521d1 against libsecp256k1 (BIP 340), on
+# GitHub-hosted runners. Each job prints parse+verify ratios from several
+# runs of build/verify_bench to the job summary. libsecp256k1 is built as
+# Bitcoin Core builds it: with its x86-64 assembly on x86-64, portable C on
+# ARM64.
+name: verify-bench
+
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - ".github/workflows/bench.yml"
+      - "perf/**"
+
+permissions:
+  contents: read
+
+jobs:
+  bench:
+    name: verify bench (${{ matrix.os }}, ${{ matrix.cc }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, ubuntu-24.04-arm]
+        cc: [gcc, clang]
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build
+        run: make -j"$(nproc)" CC=${{ matrix.cc }} CFLAGS="-O2" build/verify_bench
+      - name: Run
+        run: |
+          {
+            echo "### ${{ matrix.os }}, ${{ matrix.cc }} ($(${{ matrix.cc }} --version | head -1))"
+            echo
+            echo "CPU: $(lscpu | grep -m1 -E '^Model name' | cut -d: -f2- | sed 's/^ *//')"
+            echo
+            echo '```'
+            for i in 1 2 3 4 5; do ./build/verify_bench | grep -E '^(secp256k1|satp521d1)'; done
+            echo '```'
+          } | tee -a "$GITHUB_STEP_SUMMARY"

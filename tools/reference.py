@@ -6,7 +6,9 @@ WARNING: Pure Python, variable-time, for specification and test vectors only.
 Do not use with real secret keys.
 
 satp521d1 is y^2 = x^3 - 3x + b over 2^521 - 1, has no efficient
-endomorphism, and uses SHA-512 (tagged hashes, hash_wide, RFC 6979).
+endomorphism. Its Schnorr, MuSig2 and Silent Payments hashes are BIP340
+tagged SHA-256 hashes (hash_wide: three of them per 66-byte scalar); ECDSA
+uses SHA-512 (RFC 6979 with HMAC-SHA512).
 
 Derived from the Python reference of libbkcurves.
 """
@@ -28,7 +30,8 @@ class Curve:
     gx: int
     gy: int
     a: int = 0  # curve coefficient: y^2 = x^3 + a*x + b
-    hash: str = "sha256"  # hash function for tagged hashes and RFC 6979
+    hash: str = "sha256"  # hash function for RFC 6979 (ECDSA)
+    tag_hash: str = "sha256"  # hash function for tagged hashes and hash_wide
     ecdsa_msg_bytes: Optional[int] = None  # ECDSA message length (default: size)
 
 
@@ -46,6 +49,7 @@ SATP521D1 = Curve(
     gy=0x1E214FA6332BEE91649ACDA7E5669BB3841BCF8BBB6FA1A877B1F8D4A00632852A186DF1DA75C3494C545EB2D6C7AC51F3C6D6F90101D935787B854DCF41E25BB58,
     a=-3,
     hash="sha512",
+    tag_hash="sha256",
     ecdsa_msg_bytes=64,
 )
 
@@ -137,25 +141,29 @@ def hash_fn(name: str):
 def tagged_hash(tag: str, msg: bytes, hash: str = "sha256") -> bytes:
     """BIP340 tagged hash: H(H(tag) || H(tag) || msg), H = SHA-256 by default.
 
-    With H = SHA-512 the two tag hashes fill one 128-byte block, as the two
-    SHA-256 tag hashes fill one 64-byte block."""
+    The two tag hashes fill one block (64 bytes for SHA-256, 128 for
+    SHA-512), so a tag's midstate can be precomputed."""
     h = hash_fn(hash)
     tag_hash = h(tag.encode("ascii")).digest()
     return h(tag_hash + tag_hash + msg).digest()
 
 
+def hash_wide_pieces(C: Curve) -> int:
+    """Number of tagged hashes hash_wide concatenates (3 for satp521d1)."""
+    digest = hash_fn(C.tag_hash)().digest_size
+    return (C.size + digest - 1) // digest
+
+
 def hash_wide(C: Curve, tag: str, msg: bytes) -> bytes:
     """First L bytes of H(name/tag/0, msg) || H(name/tag/1, msg) || ...
 
-    H is the curve's tagged hash. The pieces are independent tagged hashes of
-    the full input, as many as L needs: two SHA-512 pieces for satp521d1
-    (truncated to 66 bytes).
+    H is the curve's tagged hash (BIP340 tagged SHA-256). The pieces are
+    independent tagged hashes of the full input, as many as L needs: three
+    SHA-256 pieces for satp521d1 (96 bytes, truncated to 66).
     """
     out = b""
-    i = 0
-    while len(out) < C.size:
-        out += tagged_hash(f"{C.name}/{tag}/{i}", msg, C.hash)
-        i += 1
+    for i in range(hash_wide_pieces(C)):
+        out += tagged_hash(f"{C.name}/{tag}/{i}", msg, C.tag_hash)
     return out[: C.size]
 
 

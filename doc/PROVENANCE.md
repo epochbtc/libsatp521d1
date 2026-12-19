@@ -33,5 +33,8 @@ it ([COPYING](../COPYING)).
    paths for curves with an endomorphism, `a = 0` and SHA-256. The library
    moved from `bk/` to the repository root, its internal `bk_` names became
    `satp_`, and upstream's tree was reduced to the files in `secp256k1/`.
+   Later its Schnorr, MuSig2 and Silent Payments hashes moved from tagged
+   SHA-512 to BIP340 tagged SHA-256 (three per 66-byte scalar), to match
+   `bip-bk-schnorr`; ECDSA and ECDH kept SHA-512.
 
 For bk383, bk511 and their specifications, use libbkcurves.
