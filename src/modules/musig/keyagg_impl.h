@@ -18,7 +18,7 @@ static const unsigned char satp_musig_keyaggcoef_tag[] = SATP_NAME "/KeyAgg coef
  * - 4-byte magic set during initialization to detect uninitialized objects
  * - 2*SATP_L-byte aggregate (and potentially tweaked) public key
  * - 2*SATP_L-byte "second" public key (set to infinity if not present)
- * - SATP_HASH_BYTES-byte hash of all public keys (32: SHA-256, 64: SHA-512)
+ * - SATP_HASH_BYTES-byte (32) tagged SHA-256 hash of all public keys
  * - SATP_L-byte accumulated EC tweak
  */
 /* Requires that cache_i->pk is not infinity. */
@@ -51,24 +51,27 @@ static int satp_keyagg_cache_load(const SATP_CONTEXT *ctx, satp_keyagg_cache_int
     return 1;
 }
 
-/* Computes pks_hash = tagged_sha512(SATP_NAME "/KeyAgg list", pk[0] || ... || pk[np-1]) (64 bytes) */
+/* Computes pks_hash = tagged SHA-256 (BIP340) with tag SATP_NAME "/KeyAgg list"
+ * of pk[0] || ... || pk[np-1] (32 bytes) */
 static int satp_musig_compute_pks_hash(const SATP_CONTEXT *ctx, unsigned char *pks_hash, const SATP_PUBKEY * const *pks, size_t np) {
-    satp_sha512 sha;
+    const secp256k1_hash_ctx *hash_ctx = secp256k1_get_hash_context(ctx);
+    secp256k1_sha256 sha;
     size_t i;
 
-    satp_sha512_initialize_tagged(&sha, satp_musig_keyagglist_tag, sizeof(satp_musig_keyagglist_tag) - 1);
+    STATIC_ASSERT(SATP_HASH_BYTES == 32);
+    secp256k1_sha256_initialize_tagged(hash_ctx, &sha, satp_musig_keyagglist_tag, sizeof(satp_musig_keyagglist_tag) - 1);
     for (i = 0; i < np; i++) {
         unsigned char ser[SATP_L];
         size_t ser_len = sizeof(ser);
         if (!SATP_FN(ec_pubkey_serialize)(ctx, ser, &ser_len, pks[i], SATP_EC_COMPRESSED)) {
-            satp_sha512_clear(&sha);
+            secp256k1_sha256_clear(&sha);
             return 0;
         }
         VERIFY_CHECK(ser_len == sizeof(ser));
-        satp_sha512_write(&sha, ser, sizeof(ser));
+        secp256k1_sha256_write(hash_ctx, &sha, ser, sizeof(ser));
     }
-    satp_sha512_finalize(&sha, pks_hash);
-    satp_sha512_clear(&sha);
+    secp256k1_sha256_finalize(hash_ctx, &sha, pks_hash);
+    secp256k1_sha256_clear(&sha);
     return 1;
 }
 

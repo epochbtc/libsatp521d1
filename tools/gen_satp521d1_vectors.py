@@ -52,7 +52,7 @@ def schnorr_rows():
     add_sign(rng.randrange(1, C.n), rng.randbytes(32), rng.randbytes(1), "1-byte message")
     add_sign(rng.randrange(1, C.n), rng.randbytes(32), rng.randbytes(64), "64-byte message")
     add_sign(rng.randrange(1, C.n), rng.randbytes(32), rng.randbytes(100), "100-byte message")
-    add_sign(rng.randrange(1, C.n), rng.randbytes(32), rng.randbytes(200), "200-byte message (two SHA-512 blocks)")
+    add_sign(rng.randrange(1, C.n), rng.randbytes(32), rng.randbytes(200), "200-byte message (several SHA-256 blocks)")
     add_sign(1, rng.randbytes(32), rng.randbytes(32), "secret key 1 (public key G)")
     add_sign((C.n - 1) // 2, rng.randbytes(32), rng.randbytes(32), "secret key (n-1)/2")
     add_sign(2**520, rng.randbytes(32), rng.randbytes(32), "secret key 2^520")

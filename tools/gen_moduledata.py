@@ -132,7 +132,7 @@ def musig_section(o, C):
     P = [ref.point_mul(C, ref.G(C), x) for x in d]
     ser = [ref.encode_point(C, p) for p in P]
 
-    pks_hash = ref.tagged_hash(C.name + "/KeyAgg list", b"".join(ser), C.hash)
+    pks_hash = ref.tagged_hash(C.name + "/KeyAgg list", b"".join(ser), C.tag_hash)
     second = next((s for s in ser[1:] if s != ser[0]), None)
 
     def coef(s):

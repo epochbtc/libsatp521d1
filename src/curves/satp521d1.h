@@ -46,8 +46,25 @@
 #define SATP_FE_POW_LEGENDRE_LOW 0x0ULL
 
 #define SATP_B 167884
-/* y^2 = x^3 - 3x + b; no efficient endomorphism. Tagged hashes, hash_wide,
- * RFC 6979 and ECDH use SHA-512. */
+/* y^2 = x^3 - 3x + b; no efficient endomorphism. hash_wide (Schnorr, MuSig2,
+ * Silent Payments) uses BIP340 tagged SHA-256; RFC 6979 and ECDH use SHA-512. */
+/* SHA-256 midstates after the 64-byte tag block of each hash_wide piece
+ * (tag "SATP521D1/<tag>/<i>", i = 0..2) for the fixed Schnorr tags. */
+#define SATP_SCHNORR_MIDSTATE_AUX { \
+    {0xb70e2fb8UL, 0x23a33f19UL, 0x3e793b90UL, 0x3fa353c3UL, 0x56881c29UL, 0x6ca46019UL, 0xe4e42992UL, 0x22310e4eUL}, \
+    {0xf43c12b8UL, 0x9284a8f3UL, 0x8a6dd6d7UL, 0x61e5a4b6UL, 0xcc821cb8UL, 0xe1967b06UL, 0x21d3320aUL, 0x0179d056UL}, \
+    {0xf941cabfUL, 0x395398a4UL, 0x9ff186a4UL, 0x952a9a4aUL, 0xea4c6f3eUL, 0x0e47d8ffUL, 0x6f93278aUL, 0x8e211b33UL} \
+}
+#define SATP_SCHNORR_MIDSTATE_NONCE { \
+    {0x2adcb230UL, 0xcffabe7dUL, 0xaa4d12fbUL, 0xa09cebe1UL, 0x6a07d193UL, 0xfdda6323UL, 0x01d97cf8UL, 0xc4094060UL}, \
+    {0xa7574ad1UL, 0x4d016bdeUL, 0x788b6790UL, 0x356c057aUL, 0x02dc4d21UL, 0x71077f55UL, 0xe37f86caUL, 0x0fc3e836UL}, \
+    {0x32889aa5UL, 0x8198497aUL, 0xd9b1f9d5UL, 0xbd364124UL, 0x435ec839UL, 0xb1935bd8UL, 0xbacc5dafUL, 0xf644461aUL} \
+}
+#define SATP_SCHNORR_MIDSTATE_CHALLENGE { \
+    {0x1f3b6b60UL, 0x32c056dbUL, 0x8687dd66UL, 0x2bd2a272UL, 0xa408331dUL, 0x918a103aUL, 0x74d959d3UL, 0x2c295d3cUL}, \
+    {0x7e8b108dUL, 0x16c723eeUL, 0xa3897624UL, 0xcdda0859UL, 0xfabaf9e5UL, 0xb5fdba19UL, 0x52d1ecb2UL, 0xb88346d3UL}, \
+    {0xf4ad461cUL, 0xc0655ca5UL, 0x9a157308UL, 0x1c8d9af9UL, 0xe416bc73UL, 0x07da6023UL, 0x069babbcUL, 0x2e3f7b39UL} \
+}
 /* ECDSA message (digest) length in bytes. */
 #define SATP_ECDSA_MSG_BYTES 64
 /* Spare top bits in a 66-byte encoding of a 521-bit value. */

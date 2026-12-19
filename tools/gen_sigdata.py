@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """Generate src/testdata/<curve>_sigs.h: signature test and benchmark data.
 
-Contains the bip-bk-schnorr vectors (vectors/satp521d1-schnorr.csv), paired tagged
-hash vectors (hash_wide) from reference.py, and BENCH_COUNT valid signatures
+Contains the bip-bk-schnorr vectors (vectors/satp521d1-schnorr.csv), hash_wide
+vectors (three tagged SHA-256 hashes) from reference.py, and BENCH_COUNT valid signatures
 from reference.py with deterministic keys and messages. The benchmark verifies
 the same signatures that the tests check.
 
@@ -10,6 +10,7 @@ the same signatures that the tests check.
 """
 
 import csv
+import hashlib
 import os
 import random
 import sys
@@ -118,6 +119,20 @@ def main():
         if C.hash == "sha512":
             o.append("static const unsigned char td_tagged_sha512_tag_msg[64] = %s;"
                      % carr(ref.tagged_hash("tag", b"msg", "sha512")))
+        # Known answer for hash_wide, computed here with hashlib alone (not
+        # through reference.py): the first 66 bytes of three BIP340 tagged
+        # SHA-256 hashes, tags "SATP521D1/challenge/0", "/1" and "/2".
+        kat_msg = bytes((i * 29 + 7) & 0xff for i in range(197))
+        kat = b""
+        for i in "012":
+            th = hashlib.sha256(("SATP521D1/challenge/" + i).encode("ascii")).digest()
+            kat += hashlib.sha256(th + th + kat_msg).digest()
+        kat = kat[:66]
+        assert C.name == "SATP521D1" and L == 66
+        assert kat == ref.hash_wide(C, "challenge", kat_msg)
+        o.append("/* hash_wide(\"challenge\", msg) from hashlib directly; msg[i] = (29 i + 7) mod 256. */")
+        o.append("static const unsigned char td_hash_wide_kat_msg[%d] = %s;" % (len(kat_msg), carr(kat_msg)))
+        o.append("static const unsigned char td_hash_wide_kat[%d] = %s;" % (L, carr(kat)))
         # Known multiples k*G (doc/satp521d1.md), to cross-check the
         # generator tables.
         n = C.n

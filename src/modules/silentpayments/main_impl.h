@@ -77,7 +77,7 @@ static int satp_sp_calculate_input_hash_scalar(const secp256k1_hash_ctx *hash_ct
     input_hash[0] &= SATP_TOP_BYTE_MASK;
 
     /* Reject 0 or >= n (same rejection rule as BIP 352, adapted to full xy keys
-     * and L-byte paired tagged hashes).
+     * and L-byte hash_wide outputs from three tagged SHA-256 hashes).
      * 2^SATP_SC_BITS - n < 2^260, so the rejection probability is < 2^-260. */
     secp256k1_scalar_set_bytes(input_hash_scalar, input_hash, &overflow);
     return (!secp256k1_scalar_is_zero(input_hash_scalar)) & (!overflow);

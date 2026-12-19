@@ -19,12 +19,13 @@ extern "C" {
  *  - satp521d1_musig_pubkey_agg outputs a full satp521d1_pubkey (no even-y
  *  negation).
  *  - Only plain EC tweaking (satp521d1_musig_pubkey_ec_tweak_add) is needed.
- *  - Key list hashing uses tagged SHA-512 with "SATP521D1/KeyAgg list"
- *    (a 64-byte list hash).
+ *  - Key list hashing uses BIP340 tagged SHA-256 with "SATP521D1/KeyAgg list"
+ *    (a 32-byte list hash).
  *  - Scalar hashes ("SATP521D1/KeyAgg coefficient", "SATP521D1/MuSig/nonce",
  *    "SATP521D1/MuSig/noncecoef", "SATP521D1/challenge") and the secret-key
- *    nonce mask ("SATP521D1/MuSig/aux") use paired tagged SHA-512 hashes (first
- *    66 bytes of tag "/0" || tag "/1"), matching bip-bk-schnorr.
+ *    nonce mask ("SATP521D1/MuSig/aux") use BIP340 tagged SHA-256 hashes
+ *    (first 66 bytes of tag "/0" || tag "/1" || tag "/2"), matching
+ *    bip-bk-schnorr.
  *
  *  It is recommended to read the documentation in this include file carefully.
  *  Further notes on API usage can be found in doc/musig.md.
@@ -47,11 +48,11 @@ extern "C" {
 
 /** Opaque data structure that caches information about public key aggregation.
  *
- *  Guaranteed to be 398 bytes in size. No serialization and parsing functions
+ *  Guaranteed to be 366 bytes in size. No serialization and parsing functions
  *  (yet).
  */
 typedef struct satp521d1_musig_keyagg_cache {
-    unsigned char data[398];
+    unsigned char data[366];
 } satp521d1_musig_keyagg_cache;
 
 /** Opaque data structure that holds a signer's _secret_ nonce.

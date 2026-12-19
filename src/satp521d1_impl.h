@@ -77,10 +77,13 @@
  * SATP_SC_BITS bits (hash_to_scalar): 0x01 for satp521d1. */
 #define SATP_TOP_BYTE_MASK ((unsigned char)(0xff >> SATP_SPARE_BITS))
 
-/* satp521d1: SHA-512 for tagged hashes, hash_wide, RFC 6979 and ECDH. The
- * SHA-256 context (secp256k1_hash_ctx) still drives ecmult_gen blinding. */
+/* satp521d1: BIP340 tagged SHA-256 for the Schnorr, MuSig2 and Silent
+ * Payments hashes (hash_wide, below); SHA-512 for ECDSA (RFC 6979 with
+ * HMAC-SHA512), ECDH and the public tagged_sha512. The SHA-256 context
+ * (secp256k1_hash_ctx) also drives ecmult_gen blinding. */
 #include "hash512_impl.h"
-#define SATP_HASH_BYTES 64
+/* Length of a single tagged hash (SHA-256), e.g. the MuSig2 key list hash. */
+#define SATP_HASH_BYTES 32
 typedef satp_rfc6979_hmac_sha512 satp_rfc6979;
 #define satp_rfc6979_initialize(hash_ctx, rng, key, keylen) ((void)(hash_ctx), satp_rfc6979_hmac_sha512_initialize(rng, key, keylen))
 #define satp_rfc6979_generate(hash_ctx, rng, out, outlen) ((void)(hash_ctx), satp_rfc6979_hmac_sha512_generate(rng, out, outlen))
@@ -945,31 +948,70 @@ int SATP_FN(tagged_sha512)(const SATP_CONTEXT *ctx, unsigned char *hash64, const
     return 1;
 }
 
-/* ---- hash_wide over SHA-512 (bip-bk-schnorr, generalised) ---------------- */
+/* ---- hash_wide over tagged SHA-256 (bip-bk-schnorr, 66-byte scalars) ---- */
 
-/* Initialize SHA-512 with the tagged-hash prefix for (tag || "/" || digit). */
-static void satp_sha512_init_tagged_piece(satp_sha512 *sha, const unsigned char *tag, size_t taglen, unsigned char digit) {
-    unsigned char taghash[64];
+/* Number of 32-byte tagged SHA-256 outputs hash_wide concatenates. */
+#define SATP_HASH_WIDE_PIECES ((SATP_L + 31) / 32)
+
+/* Initialize SHA-256 with the BIP340 tagged-hash prefix for
+ * (tag || "/" || digit): SHA256(t) || SHA256(t), one 64-byte block. */
+static void satp_sha256_init_tagged_piece(
+    const secp256k1_hash_ctx *hash_ctx,
+    secp256k1_sha256 *sha,
+    const unsigned char *tag,
+    size_t taglen,
+    unsigned char digit
+) {
+    unsigned char taghash[32];
     unsigned char suffix[2];
 
     suffix[0] = '/';
     suffix[1] = digit;
-    satp_sha512_initialize(sha);
-    satp_sha512_write(sha, tag, taglen);
-    satp_sha512_write(sha, suffix, sizeof(suffix));
-    satp_sha512_finalize(sha, taghash);
+    secp256k1_sha256_initialize(sha);
+    secp256k1_sha256_write(hash_ctx, sha, tag, taglen);
+    secp256k1_sha256_write(hash_ctx, sha, suffix, sizeof(suffix));
+    secp256k1_sha256_finalize(hash_ctx, sha, taghash);
 
-    satp_sha512_initialize(sha);
-    satp_sha512_write(sha, taghash, sizeof(taghash));
-    satp_sha512_write(sha, taghash, sizeof(taghash));
+    secp256k1_sha256_initialize(sha);
+    secp256k1_sha256_write(hash_ctx, sha, taghash, sizeof(taghash));
+    secp256k1_sha256_write(hash_ctx, sha, taghash, sizeof(taghash));
     secp256k1_memclear_explicit(taghash, sizeof(taghash));
 }
 
-/* out (SATP_L = 66 bytes) = (H(tag "/0", msg) || H(tag "/1", msg))[0..SATP_L-1],
- * H the SHA-512 tagged hash, msg the concatenation of n pieces. Two pieces
- * give 128 bytes, of which the first 66 are used, so every bit of the output
- * comes from a full hash output (no truncated single SHA-512, see the nonce
- * width note in doc/satp521d1.md). */
+/* Finish hash_wide from SATP_HASH_WIDE_PIECES SHA-256 states, each already
+ * past its 64-byte tag block: write msg (n pieces) to each, and set out
+ * (SATP_L bytes) to the first SATP_L bytes of H_0 || H_1 || H_2. */
+static void satp_hash_wide_finish(
+    const secp256k1_hash_ctx *hash_ctx,
+    unsigned char *out,
+    secp256k1_sha256 *sha,
+    const unsigned char *const *piece,
+    const size_t *piecelen,
+    size_t n
+) {
+    unsigned char h[32];
+    size_t i, j;
+
+    STATIC_ASSERT(SATP_L > 64 && SATP_L <= 96);
+    STATIC_ASSERT(SATP_HASH_WIDE_PIECES == 3);
+
+    for (j = 0; j < SATP_HASH_WIDE_PIECES; j++) {
+        size_t take = (SATP_L - 32 * j < 32) ? SATP_L - 32 * j : 32;
+        for (i = 0; i < n; i++) {
+            secp256k1_sha256_write(hash_ctx, &sha[j], piece[i], piecelen[i]);
+        }
+        secp256k1_sha256_finalize(hash_ctx, &sha[j], h);
+        memcpy(out + 32 * j, h, take);
+        secp256k1_sha256_clear(&sha[j]);
+    }
+    secp256k1_memclear_explicit(h, sizeof(h));
+}
+
+/* out (SATP_L = 66 bytes) = (H(tag "/0", msg) || H(tag "/1", msg) ||
+ * H(tag "/2", msg))[0..SATP_L-1], H the BIP340 tagged SHA-256 and msg the
+ * concatenation of n pieces. Three independent tagged hashes of the full
+ * input, so the output is not a function of any single 256-bit value (see
+ * the nonce width note in doc/satp521d1.md). */
 static void satp_hash_wide(
     const secp256k1_hash_ctx *hash_ctx,
     unsigned char *out,
@@ -979,28 +1021,32 @@ static void satp_hash_wide(
     const size_t *piecelen,
     size_t n
 ) {
-    satp_sha512 sha;
-    unsigned char h1[64];
-    size_t i;
+    secp256k1_sha256 sha[SATP_HASH_WIDE_PIECES];
+    size_t j;
 
-    STATIC_ASSERT(SATP_L > 64 && SATP_L <= 128);
-    (void)hash_ctx;
-
-    satp_sha512_init_tagged_piece(&sha, tag, taglen, '0');
-    for (i = 0; i < n; i++) {
-        satp_sha512_write(&sha, piece[i], piecelen[i]);
+    for (j = 0; j < SATP_HASH_WIDE_PIECES; j++) {
+        satp_sha256_init_tagged_piece(hash_ctx, &sha[j], tag, taglen, (unsigned char)('0' + j));
     }
-    satp_sha512_finalize(&sha, out);
+    satp_hash_wide_finish(hash_ctx, out, sha, piece, piecelen, n);
+}
 
-    satp_sha512_init_tagged_piece(&sha, tag, taglen, '1');
-    for (i = 0; i < n; i++) {
-        satp_sha512_write(&sha, piece[i], piecelen[i]);
+/* satp_hash_wide for a fixed tag, from the precomputed midstates of its
+ * SATP_HASH_WIDE_PIECES tag blocks (after 64 bytes each). */
+static void satp_hash_wide_midstate(
+    const secp256k1_hash_ctx *hash_ctx,
+    unsigned char *out,
+    const uint32_t mid[SATP_HASH_WIDE_PIECES][8],
+    const unsigned char *const *piece,
+    const size_t *piecelen,
+    size_t n
+) {
+    secp256k1_sha256 sha[SATP_HASH_WIDE_PIECES];
+    size_t j;
+
+    for (j = 0; j < SATP_HASH_WIDE_PIECES; j++) {
+        secp256k1_sha256_initialize_midstate(&sha[j], 64, mid[j]);
     }
-    satp_sha512_finalize(&sha, h1);
-    memcpy(out + 64, h1, SATP_L - 64);
-
-    satp_sha512_clear(&sha);
-    secp256k1_memclear_explicit(h1, sizeof(h1));
+    satp_hash_wide_finish(hash_ctx, out, sha, piece, piecelen, n);
 }
 
 #ifdef ENABLE_MODULE_ECDH
