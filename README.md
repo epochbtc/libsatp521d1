@@ -132,8 +132,8 @@ half-width scalars, so the check needs about 261 doublings instead of 521, at
 the cost of one square root to decode R.
 
 On GitHub's hosted runners (the `cross-bench` workflow, AMD EPYC and Arm
-Neoverse, gcc and clang), Schnorr parse + verify costs 4.7–5.5 BIP 340
-verifications, and 3–12% less time than libsecp521r1's P-521 verification on
+Neoverse, gcc and clang), Schnorr parse + verify costs 4.65–5.54 BIP 340
+verifications, and 5–13% less time than libsecp521r1's P-521 verification on
 the same machine.
 
 ## Status
