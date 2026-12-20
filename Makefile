@@ -193,6 +193,13 @@ VB_OBJS = $(B)/vb521.o $(B)/vbsecp.o $(B)/satp521d1.o $(SATP_PRE_OBJS)
 $(B)/verify_bench: perf/verify_bench_main.c $(VB_OBJS) $(SECP_OBJS) $(B)/.flags
 	$(CC) $(CFLAGS) $(CPPFLAGS) perf/verify_bench_main.c $(VB_OBJS) $(SECP_OBJS) -o $@
 
+# cross_bench: verify_bench plus Decaf448 through the system libdecaf
+# (Debian/Ubuntu libdecaf-dev). Not part of `all`.
+$(B)/vbdecaf.o: perf/verify_bench_decaf448.c perf/decaf448_sigs.h perf/bench_timer.h $(SECP_DEPS) $(B)/.flags
+	$(CC) $(CFLAGS) $(CPPFLAGS) -I$(SECP)/include -c perf/verify_bench_decaf448.c -o $@
+$(B)/cross_bench: perf/verify_bench_main.c $(VB_OBJS) $(B)/vbdecaf.o $(SECP_OBJS) $(B)/.flags
+	$(CC) $(CFLAGS) $(CPPFLAGS) -DWITH_DECAF448 perf/verify_bench_main.c $(VB_OBJS) $(B)/vbdecaf.o $(SECP_OBJS) -ldecaf -o $@
+
 $(B)/fe_u.o: perf/fe_bench_one.c perf/bench_timer.h $(SECP_DEPS) $(B)/.flags
 	$(CC) $(CFLAGS) $(CPPFLAGS) -Wno-unused-function -DBENCH_UPSTREAM -DBENCH_TAG=upstream -I$(SECP)/src -c perf/fe_bench_one.c -o $@
 $(B)/fe_256.o: perf/fe_bench_one.c perf/bench_timer.h $(LIB_DEPS) $(B)/.flags
