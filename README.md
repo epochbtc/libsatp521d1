@@ -108,24 +108,33 @@ Test vectors are in `vectors/satp521d1-schnorr.csv` and
 
 ## Performance
 
-`make bench` prints these. One run on an x86-64 machine, gcc -O2,
-microseconds per operation from `ops_bench`, the best of 5 rounds:
+`make bench` prints these. One run on an x86-64 machine (AMD Ryzen 9 5950X,
+gcc -O2, one otherwise idle core), microseconds per operation from
+`ops_bench`, the best of 5 rounds:
 
 | | secp256k1 | satp521d1 | satp521d1 / secp256k1 |
 |---|---:|---:|---:|
-| key generation | 17.8 | 73.7 | 4.1 |
-| ECDSA sign | 24.9 | 88.9 | 3.6 |
-| ECDSA verify | 32.3 | 226.5 | 7.0 |
-| Schnorr sign | 18.9 | 77.8 | 4.1 |
-| Schnorr verify | 32.2 | 221.9 | 6.9 |
-| ECDH | 36.8 | 239.3 | 6.5 |
+| key generation | 16.8 | 69.2 | 4.1 |
+| ECDSA sign | 23.6 | 84.6 | 3.6 |
+| ECDSA verify | 30.2 | 206.4 | 6.8 |
+| Schnorr sign | 17.6 | 74.0 | 4.2 |
+| Schnorr verify | 30.0 | 154.7 | 5.2 |
+| ECDH | 34.4 | 225.6 | 6.6 |
 
-The machine was shared and busy, and repeated runs moved individual numbers
-by up to a third, so read the ratios, not the times.
+Read the ratios rather than the times: other load on the machine moves
+individual numbers.
 
 Verification costs more than on secp256k1 because the scalars are twice as
 long, field elements are 9 limbs instead of 5, and there is no endomorphism
-to halve the scalar.
+to halve the scalar. Schnorr verification gets most of that halving back with
+the 2D method of Antipa et al.: a half-GCD turns the challenge into two
+half-width scalars, so the check needs about 261 doublings instead of 521, at
+the cost of one square root to decode R.
+
+On GitHub's hosted runners (the `cross-bench` workflow, AMD EPYC and Arm
+Neoverse, gcc and clang), Schnorr parse + verify costs 4.7–5.5 BIP 340
+verifications, and 3–12% less time than libsecp521r1's P-521 verification on
+the same machine.
 
 ## Status
 
