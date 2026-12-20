@@ -1,0 +1,67 @@
+# Verification cost of the proposed tapscript key types, each against BIP 340
+# in libsecp256k1, on the same GitHub-hosted runner:
+#   - satp521d1 (this library) and Decaf448 (system libdecaf, through
+#     perf/verify_bench_decaf448.c) in build/cross_bench;
+#   - NIST P-521 Schnorr in libsecp521r1's own verify_bench, at the commit
+#     bip-p521-tapscript vendors, built with the same compiler and flags.
+# The two binaries run alternately, five times each. Each prints its ratio to
+# its own libsecp256k1 baseline, measured in the same process.
+# libdecaf comes prebuilt from Ubuntu (libdecaf-dev), so its compiler flags
+# are the distribution's, not the matrix's.
+name: cross-bench
+
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - ".github/workflows/cross-bench.yml"
+      - "perf/**"
+      - "Makefile"
+
+permissions:
+  contents: read
+
+env:
+  LIBSECP521R1_COMMIT: 5576d1da62415864b2046e0e208ad63f89d95258
+
+jobs:
+  bench:
+    name: cross bench (${{ matrix.os }}, ${{ matrix.cc }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, ubuntu-24.04-arm]
+        cc: [gcc, clang]
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install libdecaf
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -y -q libdecaf-dev
+          dpkg -s libdecaf-dev | grep -E '^Version'
+      - name: Fetch libsecp521r1
+        run: |
+          git init -q ../libsecp521r1
+          git -C ../libsecp521r1 fetch -q --depth 1 https://github.com/rbitcoin-org/libsecp521r1 "$LIBSECP521R1_COMMIT"
+          git -C ../libsecp521r1 checkout -q FETCH_HEAD
+      - name: Build
+        run: |
+          make -j"$(nproc)" CC=${{ matrix.cc }} CFLAGS="-O2" build/cross_bench
+          make -C ../libsecp521r1/p521 -j"$(nproc)" CC=${{ matrix.cc }} CFLAGS="-O2" build/verify_bench
+      - name: Run
+        run: |
+          {
+            echo "### ${{ matrix.os }}, ${{ matrix.cc }} ($(${{ matrix.cc }} --version | head -1))"
+            echo
+            echo "CPU: $(lscpu | grep -m1 -E '^Model name' | cut -d: -f2- | sed 's/^ *//'); libdecaf $(dpkg -s libdecaf-dev | sed -n 's/^Version: //p'); libsecp521r1 ${LIBSECP521R1_COMMIT:0:10}"
+            echo
+            echo '```'
+            echo "columns: key parse, verify, parse+verify (us), ratio to BIP 340, weight"
+            for i in 1 2 3 4 5; do
+              ./build/cross_bench | grep -E '^(secp256k1|satp521d1|decaf448)' | sed 's/^/A /'
+              ../libsecp521r1/p521/build/verify_bench | grep -E '^(secp256k1|secp521r1 \(Schnorr\))' | sed 's/^/B /'
+            done
+            echo '```'
+          } | tee -a "$GITHUB_STEP_SUMMARY"

@@ -14,7 +14,13 @@
 void bench_verify_secp256k1(struct verify_bench_result *out, int iters, int rounds);
 void bench_verify_satp521d1(struct verify_bench_result *out, int iters, int rounds);
 
+#ifdef WITH_DECAF448
+/* cross_bench: also Decaf448 through libdecaf (perf/verify_bench_decaf448.c). */
+void bench_verify_decaf448(struct verify_bench_result *out, int iters, int rounds);
+#define ROWS 3
+#else
 #define ROWS 2
+#endif
 
 static int parse_pos_int(const char *s, const char *label, long max_val) {
     char *end = NULL;
@@ -33,7 +39,11 @@ static int parse_pos_int(const char *s, const char *label, long max_val) {
 
 int main(int argc, char **argv) {
     struct verify_bench_result r[ROWS];
+#ifdef WITH_DECAF448
+    static const char *name[ROWS] = {"secp256k1 (BIP 340)", "satp521d1", "decaf448"};
+#else
     static const char *name[ROWS] = {"secp256k1 (BIP 340)", "satp521d1"};
+#endif
     int iters, rounds;
     int i, bad = 0;
 
@@ -47,6 +57,9 @@ int main(int argc, char **argv) {
 
     bench_verify_secp256k1(&r[0], iters, rounds);
     bench_verify_satp521d1(&r[1], iters, rounds);
+#ifdef WITH_DECAF448
+    bench_verify_decaf448(&r[2], iters, rounds);
+#endif
     for (i = 0; i < ROWS; i++) {
         if (r[i].ok == 0) {
             fprintf(stderr, "SELF-TEST FAILED for %s: timings are not valid\n", name[i]);
