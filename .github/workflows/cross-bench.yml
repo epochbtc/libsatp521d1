@@ -15,8 +15,8 @@ on:
   pull_request:
     paths:
       - ".github/workflows/cross-bench.yml"
-      - "perf/verify_bench_decaf448.c"
-      - "perf/decaf448_sigs.h"
+      - "perf/**"
+      - "Makefile"
 
 permissions:
   contents: read
