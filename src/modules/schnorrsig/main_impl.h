@@ -257,11 +257,12 @@ int SATP_FN(schnorrsig_sign_custom)(
     return satp_schnorrsig_sign_internal(ctx, sig, msg, msglen, keypair, noncefp, ndata);
 }
 
-/* Verification: R' = s*G - e*P with one Strauss ecmult, avoiding fe_sqrt on R.
- * Since G and P are valid curve points, R' is on the curve (and in the subgroup),
- * so matching x(R') == rx and parity(y(R')) == r_odd is equivalent to decoding R
- * via square root and checking R' == R. */
-static SATP_NOINLINE int satp_schnorr_verify_xo(
+/* Verification without the square root: R' = s*G - e*P with one Strauss
+ * ecmult. Since G and P are valid curve points, R' is on the curve (and in the
+ * subgroup), so matching x(R') == rx and parity(y(R')) == r_odd is equivalent
+ * to decoding R and checking R' == R. Used when the 2D path below does not
+ * apply (e == 0, or no half-GCD pair). */
+static int satp_schnorr_verify_full(
     const secp256k1_fe *rx,
     int r_odd,
     const secp256k1_ge *pk,
@@ -287,6 +288,61 @@ static SATP_NOINLINE int satp_schnorr_verify_xo(
     satp_fe_mul_low(&ry, &z3, &rj.y);
     secp256k1_fe_normalize_var(&ry);
     return secp256k1_fe_is_odd(&ry) == r_odd;
+}
+
+/* 2D verification (Antipa, Brown, Gallant, Lambert, Struik, Vanstone, "Accelerated
+ * verification of ECDSA signatures", SAC 2005), as libsecp521r1 does it.
+ *
+ * Decode R from (rx, r_odd); if rx is not the x-coordinate of a curve point no
+ * R' can match, so the signature is invalid either way. Find u, v of at most
+ * SPLIT_G bits with v*e == su*u (mod n), su = +-1. Then
+ *     v*(R - s*G + e*P) = v*R + su*u*P - (v*s)*G,
+ * and since n is prime and 0 < v < n, the left side is the point at infinity
+ * exactly when R == s*G - e*P, which is the full check (R is a decoded point,
+ * so that R' is never infinity). The right side needs about SPLIT_G doublings
+ * instead of 521: v and u are half width, and v*s is split across the G and
+ * 2^SPLIT_G*G tables. The cost is one square root for R. */
+static SATP_NOINLINE int satp_schnorr_verify_xo(
+    const secp256k1_fe *rx,
+    int r_odd,
+    const secp256k1_ge *pk,
+    const secp256k1_scalar *e,
+    const secp256k1_scalar *s
+) {
+#ifndef EXHAUSTIVE_TEST_ORDER
+    secp256k1_scalar u, v, w;
+    int u_neg;
+
+    if (secp256k1_scalar_half_gcd(&u, &u_neg, &v, e)) {
+        secp256k1_ge r, pkeff;
+        secp256k1_gej pts[2], rj;
+        secp256k1_scalar sc[2];
+        secp256k1_fe aux[2 * ECMULT_TABLE_SIZE(WINDOW_A)];
+        secp256k1_ge pre_a[2 * ECMULT_TABLE_SIZE(WINDOW_A)];
+        struct secp256k1_strauss_point_state ps[2];
+        struct secp256k1_strauss_state state;
+
+        if (!secp256k1_ge_set_xo_var(&r, rx, r_odd)) {
+            return 0;
+        }
+        pkeff = *pk;
+        if (u_neg) {
+            secp256k1_ge_neg(&pkeff, pk);
+        }
+        secp256k1_scalar_mul(&w, &v, s);
+        secp256k1_scalar_negate(&w, &w);
+        secp256k1_gej_set_ge(&pts[0], &r);
+        secp256k1_gej_set_ge(&pts[1], &pkeff);
+        sc[0] = v;
+        sc[1] = u;
+        state.aux = aux;
+        state.pre_a = pre_a;
+        state.ps = ps;
+        secp256k1_ecmult_strauss_wnaf(&state, &rj, 2, pts, sc, &w);
+        return secp256k1_gej_is_infinity(&rj);
+    }
+#endif
+    return satp_schnorr_verify_full(rx, r_odd, pk, e, s);
 }
 
 static SATP_NOINLINE int satp_schnorr_verify_2d(

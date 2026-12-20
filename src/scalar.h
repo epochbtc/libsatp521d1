@@ -94,6 +94,13 @@ static int secp256k1_scalar_eq(const secp256k1_scalar *a, const secp256k1_scalar
 /** Find r1 and r2 such that r1+r2*2^SATP_SC_SPLIT_G = k. */
 static void secp256k1_scalar_split_half(secp256k1_scalar *r1, secp256k1_scalar *r2, const secp256k1_scalar *k);
 
+#ifndef EXHAUSTIVE_TEST_ORDER
+/** Find u, v with 0 < v < 2^SATP_SC_SPLIT_G, 0 <= u < 2^SATP_SC_SPLIT_G and
+ *  v*e == (u_neg ? -u : u) (mod n). Returns 0 (outputs untouched) if e is zero
+ *  or no such pair was found. Variable time. */
+static int secp256k1_scalar_half_gcd(secp256k1_scalar *u, int *u_neg, secp256k1_scalar *v, const secp256k1_scalar *e);
+#endif
+
 
 /** If flag is 1, set *r equal to *a; if flag is 0, leave it. Constant-time.  Both *r and *a must be initialized. Flag must be 0 or 1. */
 static void secp256k1_scalar_cmov(secp256k1_scalar *r, const secp256k1_scalar *a, int flag);

@@ -2356,6 +2356,86 @@ static void test_schnorrsig_api(void) {
         CHECK_T(satp_schnorr_verify_2d(&secp256k1_ge_const_g, &secp256k1_ge_const_g, &e_sc, &s_sc) == 0, "verify_2d inf fails", 0);
     }
 
+    /* Half-GCD: random and edge e give 0 < v < 2^SPLIT_G, u < 2^SPLIT_G and
+     * v*e == +-u (mod n); e == 0 is refused. */
+    {
+        secp256k1_scalar e_sc, u_sc, v_sc, lhs, rhs, zero_sc;
+        int u_neg, k, j;
+        secp256k1_scalar_set_int(&zero_sc, 0);
+        CHECK_T(secp256k1_scalar_half_gcd(&u_sc, &u_neg, &v_sc, &zero_sc) == 0, "half_gcd e==0 refused", 0);
+        for (k = 0; k < 8 * test_count + 6; k++) {
+            int ok = 1;
+            if (k == 0) {
+                secp256k1_scalar_set_int(&e_sc, 1);
+            } else if (k == 1) {
+                secp256k1_scalar_set_int(&e_sc, 1);
+                secp256k1_scalar_negate(&e_sc, &e_sc);
+            } else if (k < 6) {
+                /* 2^(SPLIT_G - 1), 2^SPLIT_G, 2^(SPLIT_G + 1), 2^(BITS - 1) */
+                static const int bits[4] = { TV_SPLIT_G - 1, TV_SPLIT_G, TV_SPLIT_G + 1, TV_HALF_BITS };
+                memset(&e_sc, 0, sizeof(e_sc));
+                e_sc.d[bits[k - 2] >> 6] = (uint64_t)1 << (bits[k - 2] & 63);
+            } else {
+                test_rand_scalar_nonzero(&e_sc);
+            }
+            CHECK_T(secp256k1_scalar_half_gcd(&u_sc, &u_neg, &v_sc, &e_sc) == 1, "half_gcd finds a pair", k);
+            CHECK_T(!secp256k1_scalar_is_zero(&v_sc), "half_gcd v != 0", k);
+            for (j = (TV_SPLIT_G >> 6) + 1; j < SATP_SC_WORDS; j++) {
+                ok &= u_sc.d[j] == 0 && v_sc.d[j] == 0;
+            }
+            ok &= (u_sc.d[TV_SPLIT_G >> 6] >> (TV_SPLIT_G & 63)) == 0;
+            ok &= (v_sc.d[TV_SPLIT_G >> 6] >> (TV_SPLIT_G & 63)) == 0;
+            CHECK_T(ok, "half_gcd u, v < 2^SPLIT_G", k);
+            secp256k1_scalar_mul(&lhs, &v_sc, &e_sc);
+            rhs = u_sc;
+            if (u_neg) secp256k1_scalar_negate(&rhs, &rhs);
+            CHECK_T(secp256k1_scalar_eq(&lhs, &rhs), "half_gcd v*e == +-u", k);
+        }
+    }
+
+    /* The 2D path (satp_schnorr_verify_xo) agrees with the full-width path
+     * (satp_schnorr_verify_full) on valid equations, wrong parity, wrong s,
+     * wrong e, and x-coordinates that are not on the curve. */
+    {
+        int k;
+        for (k = 0; k < 4 * test_count; k++) {
+            secp256k1_scalar d_sc, k_sc, e_sc, s_sc, t_sc;
+            secp256k1_gej gj, tj;
+            secp256k1_ge pkge, rge;
+            secp256k1_fe rx;
+            int r_odd, want, variant;
+            test_rand_scalar_nonzero(&d_sc);
+            test_rand_scalar_nonzero(&k_sc);
+            test_rand_scalar(&e_sc);
+            if (k == 0) secp256k1_scalar_set_int(&e_sc, 0);
+            secp256k1_gej_set_ge(&gj, &secp256k1_ge_const_g);
+            secp256k1_ecmult(&tj, &gj, &d_sc, NULL);
+            secp256k1_ge_set_gej_var(&pkge, &tj);
+            secp256k1_ecmult(&tj, &gj, &k_sc, NULL);
+            secp256k1_ge_set_gej_var(&rge, &tj);
+            secp256k1_scalar_mul(&t_sc, &e_sc, &d_sc);
+            secp256k1_scalar_add(&s_sc, &k_sc, &t_sc); /* s = k + e*d: R == s*G - e*P */
+            rx = rge.x;
+            secp256k1_fe_normalize_var(&rx);
+            secp256k1_fe_normalize_var(&rge.y);
+            r_odd = secp256k1_fe_is_odd(&rge.y);
+            variant = k % 5;
+            want = variant == 0;
+            if (variant == 1) r_odd ^= 1;
+            if (variant == 2) secp256k1_scalar_add(&s_sc, &s_sc, &secp256k1_scalar_one);
+            if (variant == 3) secp256k1_scalar_add(&e_sc, &e_sc, &secp256k1_scalar_one);
+            if (variant == 4) {
+                secp256k1_ge tmp;
+                do {
+                    secp256k1_fe_add_int(&rx, 1);
+                    secp256k1_fe_normalize_var(&rx);
+                } while (secp256k1_ge_set_xo_var(&tmp, &rx, 0));
+            }
+            CHECK_T(satp_schnorr_verify_full(&rx, r_odd, &pkge, &e_sc, &s_sc) == want, "verify_full expected", k);
+            CHECK_T(satp_schnorr_verify_xo(&rx, r_odd, &pkge, &e_sc, &s_sc) == want, "verify 2D matches full", k);
+        }
+    }
+
     /* Seeded randomized Schnorr sign/verify/tamper loop with variable message lengths (0..160 bytes). */
     for (i = 0; i < test_count; i++) {
         unsigned char rsk[SATP_L], raux[32], rmsg[160], rsig[2 * SATP_L];
