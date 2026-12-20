@@ -14,7 +14,7 @@ existing standardization.
 | **Field & equation** | `p = 2^521 - 1`, `y^2 = x^3 - 3x + 167884` | `p = 2^521 - 1`, `y^2 = x^3 - 3x + b_NIST` (519-bit `b`) | Identical field arithmetic and performance ceiling |
 | **Quantum resistance** | Broken by Shor (~4,700 logical qubits) | Broken by Shor (~4,700 logical qubits) | **Same:** buys only a ~2x qubit / ~8x gate constant factor over `secp256k1`, not post-quantum |
 | **Key & signature sizes** | 66B pubkey, 132B Schnorr, <=139B DER | 66B pubkey (or 67B SEC1), 132B Schnorr, <=139B DER | **Same:** ~2x witness and UTXO bloat vs `secp256k1` |
-| **GLV endomorphism** | None (`a = -3`) | None (`a = -3`) | **Same:** full 521-bit scalars, ~6–7x slower verify than `secp256k1` |
+| **GLV endomorphism** | None (`a = -3`) | None (`a = -3`) | **Same:** full 521-bit scalars; both libraries verify Schnorr with the 2D half-GCD method, ~5x the cost of `secp256k1` |
 | **Effective-affine tables & ElligatorSwift** | No (`a = -3`) | No (`a = -3`) | **Same:** needs field inversion for tables; incompatible with `a = 0` BIP 324 ElligatorSwift |
 | **32-byte sighash mismatch** | Caps collision security at 128 bits unless sighash -> 64B | Caps collision security at 128 bits unless sighash -> 64B | **Same:** full ~256-bit security requires upgrading Bitcoin's 32-byte sighash to SHA-512 |
 | **Parameter rigidity (NUMS)** | **Fully rigid:** smallest `b > 0` with prime curve & twist order; smallest `Gx = 4` | **Opaque:** 519-bit `b` from SHA-1 of an unexplained seed (`d09e8800291cb85396cc6717393284aaa0da64ba`); unexplained `G` | **`satp521d1` wins** — the same reason Bitcoin chose `secp256k1` over NIST P-256 |

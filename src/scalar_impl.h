@@ -616,6 +616,278 @@ SECP256K1_INLINE static void secp256k1_scalar_cmov(secp256k1_scalar *r, const se
 }
 
 
+/* Half-GCD for 2D (Antipa et al.) Schnorr verification: given e != 0, find
+ * u, v with 0 < v < 2^SPLIT_G, 0 <= u < 2^SPLIT_G and v*e == +-u (mod n).
+ * Ported from libsecp521r1 (rbitcoin-org/libsecp521r1, MIT) p521/src/scalar_impl.h;
+ * the result is checked algebraically before it is returned, and callers fall
+ * back to the full-width verification when it returns 0. */
+
+static int satp_hgcd_bitlen(const uint32_t *a, int n) {
+    int i;
+    for (i = n - 1; i >= 0; i--) {
+        if (a[i] != 0) {
+            uint32_t v = a[i];
+            int b = 0;
+            while (v != 0) {
+                v >>= 1;
+                b++;
+            }
+            return i * 32 + b;
+        }
+    }
+    return 0;
+}
+
+static uint64_t satp_hgcd_rshift64(const uint32_t *a, int n, int shift) {
+    int w = shift >> 5;
+    int b = shift & 31;
+    uint64_t lo = (w < n) ? (uint64_t)a[w] : 0;
+    uint64_t mid = (w + 1 < n) ? (uint64_t)a[w + 1] : 0;
+    uint64_t hi = (w + 2 < n) ? (uint64_t)a[w + 2] : 0;
+    uint64_t res = (lo >> b) | (mid << (32 - b));
+    if (b != 0) {
+        res |= (hi << (64 - b));
+    }
+    return res;
+}
+
+static int satp_hgcd_cmp(const uint32_t *a, const uint32_t *b, int n) {
+    int i;
+    for (i = n - 1; i >= 0; i--) {
+        if (a[i] != b[i]) return (a[i] > b[i]) ? 1 : -1;
+    }
+    return 0;
+}
+
+/* Compute out = a - (b << s), returns 1 if underflow (should never happen when called properly). */
+static void satp_hgcd_sub_shl(uint32_t *a, const uint32_t *b, int n, int s) {
+    int ws = s >> 5;
+    int bs = s & 31;
+    uint64_t borrow = 0;
+    int i;
+    for (i = ws; i < n; i++) {
+        uint64_t bval = ((uint64_t)b[i - ws]) << bs;
+        if (bs != 0 && i > ws) {
+            bval |= ((uint64_t)b[i - ws - 1]) >> (32 - bs);
+        }
+        bval &= 0xffffffffULL;
+        {
+            uint64_t ai = a[i];
+            uint64_t sub = ai - bval - borrow;
+            a[i] = (uint32_t)sub;
+            borrow = (sub >> 63) & 1ULL;
+        }
+    }
+    VERIFY_CHECK(borrow == 0);
+}
+
+static void satp_hgcd_add_shl(uint32_t *a, const uint32_t *b, int n, int s) {
+    int ws = s >> 5;
+    int bs = s & 31;
+    uint64_t carry = 0;
+    int i;
+    for (i = ws; i < n; i++) {
+        uint64_t bval = ((uint64_t)b[i - ws]) << bs;
+        if (bs != 0 && i > ws) {
+            bval |= ((uint64_t)b[i - ws - 1]) >> (32 - bs);
+        }
+        bval &= 0xffffffffULL;
+        {
+            uint64_t sum = (uint64_t)a[i] + bval + carry;
+            a[i] = (uint32_t)sum;
+            carry = sum >> 32;
+        }
+    }
+    VERIFY_CHECK(carry == 0);
+}
+
+/* Compare a against (b << s). Returns >= 0 iff a >= (b << s). */
+static int satp_hgcd_cmp_shl(const uint32_t *a, const uint32_t *b, int n, int s) {
+    int ws = s >> 5;
+    int bs = s & 31;
+    int i;
+    for (i = n - 1; i >= 0; i--) {
+        uint32_t bv = 0;
+        if (i >= ws) {
+            bv = (uint32_t)(((uint64_t)b[i - ws]) << bs);
+            if (bs != 0 && i > ws) {
+                bv |= (uint32_t)(((uint64_t)b[i - ws - 1]) >> (32 - bs));
+            }
+        }
+        if (a[i] != bv) return (a[i] > bv) ? 1 : -1;
+    }
+    return 0;
+}
+
+/* Compute out = u*x - v*y (guaranteed >= 0; u, v < 2^30). */
+static void satp_hgcd_lincomb_sub(uint32_t *out, const uint32_t *x, uint64_t u, const uint32_t *y, uint64_t v, int n) {
+    int64_t carry = 0;
+    int i;
+    for (i = 0; i < n; i++) {
+        /* |u*x[i] - v*y[i]| < 2^62; carry fits easily in int64_t. */
+        int64_t prod = (int64_t)(u * (uint64_t)x[i]) - (int64_t)(v * (uint64_t)y[i]) + carry;
+        out[i] = (uint32_t)((uint64_t)prod & 0xffffffffULL);
+        carry = (prod - (int64_t)out[i]) / ((int64_t)1 << 32);
+    }
+    VERIFY_CHECK(carry == 0);
+}
+
+/* Compute out = u*x + v*y (u, v < 2^30). */
+static void satp_hgcd_lincomb_add(uint32_t *out, const uint32_t *x, uint64_t u, const uint32_t *y, uint64_t v, int n) {
+    uint64_t carry = 0;
+    int i;
+    for (i = 0; i < n; i++) {
+        uint64_t prod = u * (uint64_t)x[i] + v * (uint64_t)y[i] + carry;
+        out[i] = (uint32_t)(prod & 0xffffffffULL);
+        carry = prod >> 32;
+    }
+    VERIFY_CHECK(carry == 0);
+}
+
+static void satp_hgcd_to_scalar(secp256k1_scalar *r, const uint32_t *a, int n) {
+    int i;
+    for (i = 0; i < 9; i++) r->d[i] = 0;
+    for (i = 0; i < n && i < 17; i++) {
+        r->d[i >> 1] |= ((uint64_t)a[i]) << ((i & 1) ? 32 : 0);
+    }
+}
+
+static int secp256k1_scalar_half_gcd(secp256k1_scalar *u, int *u_neg, secp256k1_scalar *v, const secp256k1_scalar *e) {
+    uint32_t a[17], b[17], na[17], nb[17];
+    uint32_t ta[9], tb[9], nta[9], ntb[9];
+    int sign_b = 0; /* invariant: b == (-1)^sign_b * tb * e (mod n) */
+    int i, iter;
+    secp256k1_scalar lhs, rhs;
+
+    SECP256K1_SCALAR_VERIFY(e);
+    if (secp256k1_scalar_is_zero(e)) {
+        return 0;
+    }
+
+    for (i = 0; i < 8; i++) {
+        a[2 * i] = (uint32_t)(satp_sc_n[i] & 0xffffffffULL);
+        a[2 * i + 1] = (uint32_t)(satp_sc_n[i] >> 32);
+        b[2 * i] = (uint32_t)(e->d[i] & 0xffffffffULL);
+        b[2 * i + 1] = (uint32_t)(e->d[i] >> 32);
+    }
+    a[16] = (uint32_t)satp_sc_n[8];
+    b[16] = (uint32_t)e->d[8];
+
+    memset(ta, 0, sizeof(ta));
+    memset(tb, 0, sizeof(tb));
+    tb[0] = 1;
+
+    /* Loop until bitlen(b) <= SATP_SC_SPLIT_G (i.e. b < 2^261). */
+    for (iter = 0; iter < 600; iter++) {
+        int ba, bb, shift, steps = 0, even = 0;
+        uint64_t x, y, u00 = 1, u01 = 0, u10 = 0, u11 = 1;
+
+        bb = satp_hgcd_bitlen(b, 17);
+        if (bb <= SATP_SC_SPLIT_G) {
+            break;
+        }
+        ba = satp_hgcd_bitlen(a, 17);
+        VERIFY_CHECK(ba >= bb);
+
+        /* Choose shift >= 261 so ah, bh fit in <= 61 bits and every committed
+         * Lehmer step operates on numbers >= 2^261. */
+        shift = (ba > 322) ? (ba - 61) : SATP_SC_SPLIT_G;
+        x = satp_hgcd_rshift64(a, 17, shift);
+        y = satp_hgcd_rshift64(b, 17, shift);
+
+        while (1) {
+            uint64_t q_lo, q_hi, nu00, nu01, nx;
+            if (even == 0) {
+                if (y <= u10 || x < u01) break;
+                q_lo = (x - u01) / (y + u11);
+                q_hi = (x + u00) / (y - u10);
+            } else {
+                if (y <= u11 || x < u00) break;
+                q_lo = (x - u00) / (y + u10);
+                q_hi = (x + u01) / (y - u11);
+            }
+            if (q_lo == 0 || q_lo != q_hi || q_lo >= (1ULL << 30)) break;
+            nu00 = u00 + q_lo * u10;
+            nu01 = u01 + q_lo * u11;
+            if (nu00 >= (1ULL << 30) || nu01 >= (1ULL << 30)) break;
+            nx = x - q_lo * y;
+            if (even == 0 && nx < nu01) break;
+            if (even == 1 && nx < nu00) break;
+
+            u00 = u10; u01 = u11;
+            u10 = nu00; u11 = nu01;
+            x = y; y = nx;
+            even ^= 1;
+            steps++;
+            /* Stop immediately if new y could already be < 2^261 (guarantees a_prev >= 2^261). */
+            if (even == 0 && y <= u10) break;
+            if (even == 1 && y <= u11) break;
+        }
+
+        if (steps > 0) {
+            if (even == 0) {
+                satp_hgcd_lincomb_sub(na, a, u00, b, u01, 17);
+                satp_hgcd_lincomb_sub(nb, b, u11, a, u10, 17);
+            } else {
+                satp_hgcd_lincomb_sub(na, b, u01, a, u00, 17);
+                satp_hgcd_lincomb_sub(nb, a, u10, b, u11, 17);
+            }
+            satp_hgcd_lincomb_add(nta, ta, u00, tb, u01, 9);
+            satp_hgcd_lincomb_add(ntb, ta, u10, tb, u11, 9);
+            memcpy(a, na, sizeof(a));
+            memcpy(b, nb, sizeof(b));
+            memcpy(ta, nta, sizeof(ta));
+            memcpy(tb, ntb, sizeof(tb));
+            sign_b ^= even;
+        } else {
+            /* Single exact Euclid step via binary shift-subtract. */
+            while (satp_hgcd_cmp(a, b, 17) >= 0) {
+                int s = satp_hgcd_bitlen(a, 17) - bb;
+                if (s > 0 && satp_hgcd_cmp_shl(a, b, 17, s) < 0) {
+                    s--;
+                }
+                satp_hgcd_sub_shl(a, b, 17, s);
+                satp_hgcd_add_shl(ta, tb, 9, s);
+            }
+            /* Swap (a, b) and (ta, tb), flip sign_b. */
+            memcpy(na, a, sizeof(a));
+            memcpy(a, b, sizeof(a));
+            memcpy(b, na, sizeof(b));
+            memcpy(nta, ta, sizeof(ta));
+            memcpy(ta, tb, sizeof(ta));
+            memcpy(tb, nta, sizeof(tb));
+            sign_b ^= 1;
+        }
+    }
+
+    /* Check strict half-width bounds: 0 < v < 2^261 and 0 <= u < 2^261.
+     * Compute into local temporaries first so aliasing u/v with e cannot corrupt the post-check. */
+    {
+        secp256k1_scalar u_cand, v_cand;
+        if (satp_hgcd_bitlen(b, 17) > SATP_SC_SPLIT_G || satp_hgcd_bitlen(tb, 9) > SATP_SC_SPLIT_G) {
+            return 0;
+        }
+        satp_hgcd_to_scalar(&u_cand, b, 9);
+        satp_hgcd_to_scalar(&v_cand, tb, 9);
+        if (secp256k1_scalar_is_zero(&v_cand)) {
+            return 0;
+        }
+        /* Exact runtime algebraic post-check: v * e == (sign_b ? -u : +u) (mod n). */
+        secp256k1_scalar_mul(&lhs, &v_cand, e);
+        rhs = u_cand;
+        if (sign_b) {
+            secp256k1_scalar_negate(&rhs, &rhs);
+        }
+        if (!secp256k1_scalar_eq(&lhs, &rhs)) {
+            return 0;
+        }
+        *u = u_cand;
+        *v = v_cand;
+        *u_neg = sign_b;
+    }
+    return 1;
+}
+
 #endif /* !defined(EXHAUSTIVE_TEST_ORDER) */
 
 #endif /* SECP256K1_SCALAR_IMPL_H */
